@@ -1,0 +1,299 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { soundEngine } from '../audio/soundEngine';
+import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
+import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
+
+interface PaperCanvasProps {
+  engineRef: React.MutableRefObject<PaperEngine>;
+  rendererRef: React.MutableRefObject<PaperRenderer | null>;
+  paused?: boolean;
+  onHudUpdate: (snapshot: PaperHudSnapshot) => void;
+  onEvents: (events: PaperEvent[], playerId: number | null) => void;
+  onCapturePopup: (popup: CapturePopupSpawn) => void;
+}
+
+interface DragJoystick {
+  active: boolean;
+  originX: number;
+  originY: number;
+  knobX: number;
+  knobY: number;
+}
+
+const JOY_RADIUS = 50;
+const JOYSTICK_DEADZONE_PX = 10;
+
+export const PaperCanvas: React.FC<PaperCanvasProps> = ({
+  engineRef,
+  rendererRef,
+  paused = false,
+  onHudUpdate,
+  onEvents,
+  onCapturePopup,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onHudUpdateRef = useRef(onHudUpdate);
+  const onEventsRef = useRef(onEvents);
+  const onCapturePopupRef = useRef(onCapturePopup);
+  const pausedRef = useRef(paused);
+
+  useEffect(() => {
+    onHudUpdateRef.current = onHudUpdate;
+    onEventsRef.current = onEvents;
+    onCapturePopupRef.current = onCapturePopup;
+  }, [onHudUpdate, onEvents, onCapturePopup]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  const [joystick, setJoystick] = useState<DragJoystick>({
+    active: false,
+    originX: 0,
+    originY: 0,
+    knobX: 0,
+    knobY: 0,
+  });
+  const activePointerIdRef = useRef<number | null>(null);
+  const joyOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const engine = engineRef.current;
+    const renderer = new PaperRenderer(container);
+    rendererRef.current = renderer;
+
+    const handleResize = () => renderer.resize();
+    window.addEventListener('resize', handleResize);
+
+    const heldKeys = new Set<string>();
+
+    const updateKeyboardSteering = () => {
+      if (engine.phase !== 'playing') return;
+
+      const up = heldKeys.has('w') || heldKeys.has('arrowup');
+      const down = heldKeys.has('s') || heldKeys.has('arrowdown');
+      const left = heldKeys.has('a') || heldKeys.has('arrowleft');
+      const right = heldKeys.has('d') || heldKeys.has('arrowright');
+
+      let vx = 0;
+      let vy = 0;
+      if (up) vy -= 1;
+      if (down) vy += 1;
+      if (left) vx -= 1;
+      if (right) vx += 1;
+
+      const len = Math.hypot(vx, vy);
+      if (len === 0) {
+        engine.clearPlayerControl();
+        return;
+      }
+
+      // Pure screen-relative normalized 2D target vector (e.g. S+A => (-0.707, +0.707))
+      engine.setPlayerTargetVector(vx / len, vy / len);
+    };
+
+    const isControlKey = (k: string) =>
+      k === 'w' ||
+      k === 'a' ||
+      k === 's' ||
+      k === 'd' ||
+      k === 'arrowup' ||
+      k === 'arrowdown' ||
+      k === 'arrowleft' ||
+      k === 'arrowright';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'Space' && engine.phase === 'playing') {
+        e.preventDefault();
+        soundEngine.unlock();
+        if (engine.triggerPlayerDash()) {
+          soundEngine.playPowerUp('speed');
+          onHudUpdateRef.current(engine.getHudSnapshot());
+        }
+        return;
+      }
+      if ((key === 'e' || e.code === 'KeyE') && !e.repeat && engine.phase === 'playing') {
+        e.preventDefault();
+        soundEngine.unlock();
+        const triggered = engine.triggerPlayerAbility();
+        if (triggered === 'thunder_shock') {
+          soundEngine.playThunderShock();
+          onHudUpdateRef.current(engine.getHudSnapshot());
+        } else if (triggered === 'glacial_veil') {
+          soundEngine.playGlacialVeil();
+          onHudUpdateRef.current(engine.getHudSnapshot());
+        } else if (triggered === 'sandstorm') {
+          soundEngine.playSandstorm();
+          onHudUpdateRef.current(engine.getHudSnapshot());
+        }
+        return;
+      }
+      if (isControlKey(key)) {
+        e.preventDefault();
+        soundEngine.unlock();
+        heldKeys.add(key);
+        updateKeyboardSteering();
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (heldKeys.delete(key)) {
+        updateKeyboardSteering();
+      }
+    };
+
+    const handleBlur = () => {
+      heldKeys.clear();
+      engine.clearPlayerControl();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let accumulator = 0;
+    let hudTimer = 0;
+    let lastPhase = engine.phase;
+
+    const loop = (now: number) => {
+      rafId = requestAnimationFrame(loop);
+
+      const frameDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (!pausedRef.current) {
+        accumulator += frameDt;
+        while (accumulator >= FIXED_DT) {
+          engine.step(FIXED_DT);
+          accumulator -= FIXED_DT;
+        }
+      }
+
+      const player = engine.getPlayer();
+      const playerId = player ? player.id : null;
+      const events = engine.drainEvents();
+      if (events.length > 0) {
+        renderer.handleEvents(events, playerId, onCapturePopupRef.current);
+        onEventsRef.current(events, playerId);
+      }
+
+      hudTimer += frameDt;
+      let snap: PaperHudSnapshot | null = null;
+      if (hudTimer >= 0.08 || engine.phase !== lastPhase) {
+        hudTimer = 0;
+        lastPhase = engine.phase;
+        snap = engine.getHudSnapshot();
+        onHudUpdateRef.current(snap);
+      }
+
+      const leaderId = snap ? snap.leaderId : engine.getLeaderId();
+      renderer.render(engine, accumulator, frameDt, leaderId);
+    };
+
+    onHudUpdateRef.current(engine.getHudSnapshot());
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, [engineRef, rendererRef]);
+
+  // Desktop mouse drag + mobile touch virtual floating joystick
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const engine = engineRef.current;
+    if (engine.phase !== 'playing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerIdRef.current !== null) return;
+
+    soundEngine.unlock();
+    activePointerIdRef.current = e.pointerId;
+    joyOriginRef.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    setJoystick({
+      active: true,
+      originX: e.clientX,
+      originY: e.clientY,
+      knobX: e.clientX,
+      knobY: e.clientY,
+    });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const engine = engineRef.current;
+    if (activePointerIdRef.current !== e.pointerId || engine.phase !== 'playing') return;
+
+    const dx = e.clientX - joyOriginRef.current.x;
+    const dy = e.clientY - joyOriginRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(JOY_RADIUS, dist);
+    const ang = Math.atan2(dy, dx);
+
+    setJoystick((prev) => ({
+      ...prev,
+      knobX: joyOriginRef.current.x + Math.cos(ang) * clamped,
+      knobY: joyOriginRef.current.y + Math.sin(ang) * clamped,
+    }));
+
+    if (dist > JOYSTICK_DEADZONE_PX) {
+      engine.setPlayerTargetVector(dx, dy);
+    }
+  };
+
+  const endPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    setJoystick((prev) => ({ ...prev, active: false }));
+    engineRef.current.clearPlayerControl();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-0 cursor-crosshair"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endPointer}
+      onPointerCancel={endPointer}
+    >
+      <div ref={containerRef} className="w-full h-full" />
+
+      {joystick.active && (
+        <div
+          className="fixed z-25 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-500/35 bg-white/45 backdrop-blur-xs shadow-lg"
+          style={{
+            left: joystick.originX,
+            top: joystick.originY,
+            width: JOY_RADIUS * 2,
+            height: JOY_RADIUS * 2,
+          }}
+        >
+          <div
+            className="absolute rounded-full bg-slate-800/75 shadow-md -translate-x-1/2 -translate-y-1/2"
+            style={{
+              left: joystick.knobX - joystick.originX + JOY_RADIUS,
+              top: joystick.knobY - joystick.originY + JOY_RADIUS,
+              width: 34,
+              height: 34,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+};

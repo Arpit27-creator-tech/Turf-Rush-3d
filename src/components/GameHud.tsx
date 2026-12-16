@@ -1,0 +1,626 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Coins,
+  Crown,
+  Infinity as InfinityIcon,
+  Magnet,
+  Settings,
+  Shield,
+  Skull,
+  Snowflake,
+  Sparkles,
+  Sun,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import type { RevealCharacterDef } from '../game/characterReveal';
+import {
+  DASH_COOLDOWN,
+  DASH_DURATION,
+  DUNE_SANDSTORM_COOLDOWN,
+  DUNE_SANDSTORM_DURATION,
+  VOLT_SHOCK_COOLDOWN,
+  YETI_VEIL_COOLDOWN,
+  YETI_VEIL_DURATION,
+  type PaperEngine,
+  type PaperHudSnapshot,
+} from '../game/PaperEngine';
+import { POWERUP_CATALOG } from '../game/powerups';
+import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
+import { ArcadeActionMedallion } from './ArcadeActionMedallion';
+import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
+import { Minimap } from './Minimap';
+
+export interface KillBannerItem {
+  id: number;
+  text: string;
+  color: string;
+}
+
+interface GameHudProps {
+  engineRef: React.MutableRefObject<PaperEngine>;
+  hud: PaperHudSnapshot;
+  playerColor: string;
+  totalCoins: number;
+  nextUnlockChar: RevealCharacterDef | null;
+  nextUnlockPercent: number;
+  muted: boolean;
+  onToggleMute: () => void;
+  onOpenSettings: () => void;
+  onTriggerDash: () => void;
+  onTriggerAbility: () => void;
+  killBanners: KillBannerItem[];
+  capturePopups: CapturePopupSpawn[];
+}
+
+export const GameHud: React.FC<GameHudProps> = ({
+  engineRef,
+  hud,
+  playerColor,
+  totalCoins,
+  nextUnlockChar,
+  nextUnlockPercent,
+  muted,
+  onToggleMute,
+  onOpenSettings,
+  onTriggerDash,
+  onTriggerAbility,
+  killBanners,
+  capturePopups,
+}) => {
+  const goalPct = hud.level.targetCapturePercent;
+  const stageProgress = Math.min(100, (hud.playerPercent / goalPct) * 100);
+  const revealedSteps = nextUnlockChar
+    ? Math.min(10, Math.max(0, Math.round(nextUnlockPercent / 10)))
+    : 10;
+
+  const dashActive = hud.activePowerUps.dash > 0;
+  const dashOnCooldown = !dashActive && hud.activePowerUps.dashCooldown > 0;
+  const dashReady = !dashActive && !dashOnCooldown;
+  const dashProgressPct = dashActive
+    ? (hud.activePowerUps.dash / DASH_DURATION) * 100
+    : dashOnCooldown
+      ? ((DASH_COOLDOWN - hud.activePowerUps.dashCooldown) / DASH_COOLDOWN) * 100
+      : 100;
+
+  const shockCooldown = hud.activePowerUps.shockCooldown;
+  const shockReady = hud.isVoltEquipped && shockCooldown <= 0;
+  const shockProgressPct =
+    shockCooldown > 0
+      ? ((VOLT_SHOCK_COOLDOWN - shockCooldown) / VOLT_SHOCK_COOLDOWN) * 100
+      : 100;
+
+  const veilActive = hud.activePowerUps.veil > 0;
+  const veilCooldown = hud.activePowerUps.veilCooldown;
+  const veilReady = hud.isYetiEquipped && !veilActive && veilCooldown <= 0;
+  const veilProgressPct = veilActive
+    ? (hud.activePowerUps.veil / YETI_VEIL_DURATION) * 100
+    : veilCooldown > 0
+      ? ((YETI_VEIL_COOLDOWN - veilCooldown) / YETI_VEIL_COOLDOWN) * 100
+      : 100;
+
+  const sandstormActive = hud.activePowerUps.sandstorm > 0;
+  const sandstormCooldown = hud.activePowerUps.sandstormCooldown;
+  const sandstormReady = hud.isCamelEquipped && !sandstormActive && sandstormCooldown <= 0;
+  const sandstormProgressPct = sandstormActive
+    ? (hud.activePowerUps.sandstorm / DUNE_SANDSTORM_DURATION) * 100
+    : sandstormCooldown > 0
+      ? ((DUNE_SANDSTORM_COOLDOWN - sandstormCooldown) / DUNE_SANDSTORM_COOLDOWN) * 100
+      : 100;
+
+  const isTouchDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const fine = window.matchMedia?.('(pointer: fine)').matches ?? false;
+    return coarse || ('ontouchstart' in window && !fine);
+  }, []);
+
+  const [dashKeyPressed, setDashKeyPressed] = useState(false);
+  const [abilityKeyPressed, setAbilityKeyPressed] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        setDashKeyPressed(true);
+      } else if (e.key.toLowerCase() === 'e') {
+        setAbilityKeyPressed(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setDashKeyPressed(false);
+      } else if (e.key.toLowerCase() === 'e') {
+        setAbilityKeyPressed(false);
+      }
+    };
+    const onBlur = () => {
+      setDashKeyPressed(false);
+      setAbilityKeyPressed(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  const hasHeroAbility = hud.isVoltEquipped || hud.isYetiEquipped || hud.isCamelEquipped;
+  const dashRemaining = dashActive ? hud.activePowerUps.dash : hud.activePowerUps.dashCooldown;
+
+  return (
+    <div className="fixed inset-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col justify-between">
+      {/* Floating +3.8% capture popups */}
+      {capturePopups.map((pop) => (
+        <div
+          key={pop.id}
+          className="fixed z-25 pointer-events-none font-display font-bold text-xl sm:text-2xl drop-shadow-[0_2px_8px_rgba(2,6,23,0.75)] animate-capture-popup"
+          style={{
+            left: pop.screenX,
+            top: pop.screenY,
+            color: pop.color,
+          }}
+        >
+          {pop.text}
+        </div>
+      ))}
+
+      {/* Top Row: Top-Left Progress & Reveal Card | Top-Center Banners | Top-Right Controls & Leaderboard */}
+      <div className="flex items-start justify-between gap-3">
+        {/* Top-left: Level name & target % progress bar, coins, character reveal card, active power-ups */}
+        <div className="flex flex-col gap-2 max-w-[245px] sm:max-w-[275px]">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="hud-glass rounded-2xl px-3 py-2 flex items-center gap-2.5 flex-1 min-w-[152px]">
+              <span
+                className="w-3.5 h-3.5 rounded-md shadow-xs ring-1 ring-white/25 shrink-0"
+                style={{ backgroundColor: playerColor }}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-display font-bold text-lg sm:text-xl text-white font-tabular leading-none">
+                    {hud.playerPercent.toFixed(1)}%
+                  </span>
+                  {!hud.endlessMode ? (
+                    <span className="text-[10px] font-extrabold text-amber-300 font-tabular">
+                      / {goalPct}%
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-0.5 text-[10px] font-extrabold text-amber-300">
+                      <InfinityIcon className="w-3 h-3" />
+                      MAX
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] font-bold text-slate-300 truncate mt-0.5 flex items-center gap-1">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: hud.level.biome.badgeColor }}
+                  />
+                  <span className="truncate">
+                    Lv.{hud.level.levelNumber} • {hud.level.title}
+                  </span>
+                </div>
+                {!hud.endlessMode && (
+                  <div className="w-full h-1.5 rounded-full bg-white/15 mt-1 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-150"
+                      style={{ width: `${stageProgress}%`, backgroundColor: playerColor }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Kills + Coin Counter Badge */}
+            <div className="flex flex-col gap-1">
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-1.5 text-amber-300 font-extrabold text-xs font-tabular">
+                <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>{totalCoins}</span>
+                {hud.coinsEarnedRun > 0 && (
+                  <span className="text-[10px] text-emerald-300">+{hud.coinsEarnedRun}</span>
+                )}
+              </div>
+              <div
+                key={hud.roundKills > 0 ? `kill-${hud.roundKills}` : 'kill-0'}
+                aria-label={`Round kills: ${hud.roundKills}`}
+                className={`hud-glass rounded-xl px-2.5 py-1 flex items-center justify-between gap-1.5 font-extrabold text-xs font-tabular pointer-events-none ${
+                  hud.roundKills > 0
+                    ? 'text-white ring-1 ring-rose-400/50 animate-kill-pop'
+                    : 'text-slate-200'
+                }`}
+              >
+                <Skull className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>x{hud.roundKills}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Next-Unlock Character Reveal Card (0% Silhouette -> 100% True Color) */}
+          {nextUnlockChar ? (
+            <div className="hud-glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5">
+              <CharacterSilhouettePreview
+                character={nextUnlockChar}
+                revealPercent={nextUnlockPercent}
+                owned={false}
+                sizeClass="w-9 h-9"
+              />
+              <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                  <div className="flex items-center gap-1 min-w-0 text-white">
+                    <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                    <span className="truncate">{nextUnlockChar.name}</span>
+                    <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                      Lv.{nextUnlockChar.startLevel}–{nextUnlockChar.endLevel}
+                    </span>
+                  </div>
+                  <span className="font-tabular text-amber-300 shrink-0">
+                    {nextUnlockPercent}%
+                  </span>
+                </div>
+                <div
+                  className="grid grid-cols-10 gap-0.5"
+                  aria-label={`Next unlock ${nextUnlockChar.name} reveal ${nextUnlockPercent}%`}
+                >
+                  {Array.from({ length: 10 }, (_, idx) => {
+                    const filled = idx < revealedSteps;
+                    return (
+                      <span
+                        key={idx}
+                        className="h-1.5 rounded-full transition-colors duration-200"
+                        style={{
+                          backgroundColor: filled
+                            ? nextUnlockChar.trueColor
+                            : 'rgba(255, 255, 255, 0.14)',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="hud-glass rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-300">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                All Heroes Unlocked
+              </span>
+              <span className="font-tabular">100%</span>
+            </div>
+          )}
+
+          {/* Active Power-Up Timer Pills */}
+          <div className="flex flex-col gap-1 max-w-[210px]">
+            {hud.activePowerUps.speed > 0 && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>SPEED +40%</span>
+                    <span className="font-tabular text-amber-300">
+                      {hud.activePowerUps.speed.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-400 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.speed / POWERUP_CATALOG.speed.duration) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hud.activePowerUps.shield > 0 && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Shield className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>SHIELD</span>
+                    <span className="font-tabular text-cyan-300">
+                      {hud.activePowerUps.shield.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-cyan-400 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.shield / POWERUP_CATALOG.shield.duration) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {veilActive && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Snowflake className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>GLACIAL VEIL +15%</span>
+                    <span className="font-tabular text-sky-200">
+                      {hud.activePowerUps.veil.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-sky-300 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.veil / YETI_VEIL_DURATION) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {sandstormActive && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>SANDSTORM +20%</span>
+                    <span className="font-tabular text-amber-200">
+                      {hud.activePowerUps.sandstorm.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-400 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.sandstorm / DUNE_SANDSTORM_DURATION) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hud.activePowerUps.magnet > 0 && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Magnet className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>MAGNET 2X</span>
+                    <span className="font-tabular text-purple-300">
+                      {hud.activePowerUps.magnet.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-purple-400 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.magnet / POWERUP_CATALOG.magnet.duration) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hud.activePowerUps.freeze > 0 && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-2">
+                <Snowflake className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <div className="flex-1">
+                  <div className="flex justify-between text-[10px] font-extrabold text-white">
+                    <span>FROST PULSE</span>
+                    <span className="font-tabular text-sky-300">
+                      {hud.activePowerUps.freeze.toFixed(1)}s
+                    </span>
+                  </div>
+                  <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
+                    <div
+                      className="h-full bg-sky-400 rounded-full transition-all duration-75"
+                      style={{
+                        width: `${(hud.activePowerUps.freeze / POWERUP_CATALOG.freeze.duration) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hud.activePowerUps.slowed > 0 && (
+              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-extrabold text-sky-200 border-sky-400/40">
+                <Snowflake className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>FROZEN (-45% SPEED) {hud.activePowerUps.slowed.toFixed(1)}s</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Centered transient callout banners (non-blocking) */}
+        <div className="hidden sm:flex flex-col items-center gap-1.5 max-w-xs pt-1">
+          {killBanners.map((b) => (
+            <div
+              key={b.id}
+              className="hud-glass rounded-full px-4 py-1.5 text-xs font-extrabold text-white flex items-center gap-2 shadow-md"
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/40"
+                style={{ backgroundColor: b.color }}
+              />
+              <span className="truncate">{b.text}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Top-right: Settings & Sound Mute icon buttons above compact Top-5 Leaderboard */}
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              className="hud-glass h-10 w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+            >
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-rose-400" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-amber-300" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open settings"
+              className="hud-glass h-10 w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-slate-100" />
+            </button>
+          </div>
+
+          <div className="hud-glass rounded-2xl p-2 w-[170px] sm:w-[214px]">
+            <div className="flex flex-col gap-1">
+              {hud.leaderboard.map((row, idx) => {
+                const barPct = Math.min(100, Math.max(8, row.percent * 3.2));
+                return (
+                  <div
+                    key={row.id}
+                    className={`relative overflow-hidden rounded-xl px-2 py-1 text-xs flex items-center justify-between gap-2 ${
+                      row.isPlayer
+                        ? 'ring-1 ring-amber-400/80 bg-white/10 font-extrabold'
+                        : 'font-bold'
+                    }`}
+                  >
+                    <div
+                      className="absolute inset-y-0 left-0 opacity-30 rounded-xl transition-all duration-150"
+                      style={{
+                        width: `${barPct}%`,
+                        backgroundColor: row.color,
+                      }}
+                    />
+                    <div className="relative flex items-center gap-1.5 min-w-0">
+                      {idx === 0 ? (
+                        <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                      ) : (
+                        <span className="w-3.5 text-center text-[10px] text-slate-400 font-tabular shrink-0">
+                          {idx + 1}
+                        </span>
+                      )}
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-white/30"
+                        style={{ backgroundColor: row.color }}
+                      />
+                      <span className="truncate text-white">{row.name}</span>
+                    </div>
+                    <span className="relative font-tabular text-[11px] text-amber-200 shrink-0">
+                      {row.percent.toFixed(1)}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile transient callout banners centered above bottom bar */}
+      {killBanners.length > 0 && (
+        <div className="sm:hidden flex flex-col items-center gap-1 pointer-events-none">
+          {killBanners.slice(-2).map((b) => (
+            <div
+              key={b.id}
+              className="hud-glass rounded-full px-3.5 py-1 text-[11px] font-extrabold text-white flex items-center gap-1.5"
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: b.color }}
+              />
+              <span className="truncate max-w-[220px]">{b.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Bottom Row: Circular Minimap (Bottom-Left) + Circular Arcade Action Medallions */}
+      <div className="relative flex items-end justify-between gap-3 pb-safe-hud">
+        <div className="shrink-0">
+          <Minimap engineRef={engineRef} />
+        </div>
+
+        {/* Bottom Action Medallions: Centered on desktop with keycaps, bottom-right thumb cluster on touch */}
+        <div
+          className={`pointer-events-auto flex items-center gap-4 ${
+            isTouchDevice
+              ? 'justify-end pb-1 pr-1'
+              : 'sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:bottom-1 justify-end pb-2'
+          }`}
+        >
+          <ArcadeActionMedallion
+            variant="dash"
+            label="DASH"
+            keycap="SPACE"
+            ariaLabel="Trigger Dash"
+            ready={dashReady}
+            active={dashActive}
+            progressPct={dashProgressPct}
+            remainingSeconds={dashRemaining}
+            pressed={dashKeyPressed}
+            showKeycap={!isTouchDevice}
+            onTrigger={onTriggerDash}
+          />
+
+          {hasHeroAbility && (
+            <ArcadeActionMedallion
+              variant={
+                hud.isCamelEquipped ? 'sandstorm' : hud.isYetiEquipped ? 'veil' : 'shock'
+              }
+              label={
+                hud.isCamelEquipped ? 'SANDSTORM' : hud.isYetiEquipped ? 'VEIL' : 'SHOCK'
+              }
+              keycap="E"
+              ariaLabel={
+                hud.isCamelEquipped
+                  ? 'Trigger Sandstorm'
+                  : hud.isYetiEquipped
+                    ? 'Trigger Glacial Veil'
+                    : 'Trigger Thunder Shock'
+              }
+              ready={
+                hud.isCamelEquipped
+                  ? sandstormReady
+                  : hud.isYetiEquipped
+                    ? veilReady
+                    : shockReady
+              }
+              active={
+                hud.isCamelEquipped ? sandstormActive : hud.isYetiEquipped ? veilActive : false
+              }
+              progressPct={
+                hud.isCamelEquipped
+                  ? sandstormProgressPct
+                  : hud.isYetiEquipped
+                    ? veilProgressPct
+                    : shockProgressPct
+              }
+              remainingSeconds={
+                hud.isCamelEquipped
+                  ? sandstormActive
+                    ? hud.activePowerUps.sandstorm
+                    : sandstormCooldown
+                  : hud.isYetiEquipped
+                    ? veilActive
+                      ? hud.activePowerUps.veil
+                      : veilCooldown
+                    : shockCooldown
+              }
+              pressed={abilityKeyPressed}
+              showKeycap={!isTouchDevice}
+              onTrigger={onTriggerAbility}
+            />
+          )}
+        </div>
+
+        <div className="hidden sm:block w-[106px] shrink-0" />
+      </div>
+    </div>
+  );
+};
