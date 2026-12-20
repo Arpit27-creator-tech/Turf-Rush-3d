@@ -75,3 +75,25 @@ export function useCompactViewport(maxWidth = 767, maxHeight = 519): boolean {
 export function useIsCompactMobile(): boolean {
   return useCompactViewport(767, 519);
 }
+
+/**
+ * Returns true on narrow portrait mobile screens (`width <= 640 && width < height`).
+ */
+export function useIsPortraitMobile(): boolean {
+  const [portrait, setPortrait] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' &&
+      window.innerWidth <= 640 &&
+      window.innerWidth < window.innerHeight
+  );
+
+  useEffect(() => {
+    const onResize = () => {
+      setPortrait(window.innerWidth <= 640 && window.innerWidth < window.innerHeight);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  return portrait;
+}

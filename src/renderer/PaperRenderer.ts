@@ -612,6 +612,7 @@ export class PaperRenderer {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private isCompactMobile = false;
+  private isPortraitAspect = false;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly ambientLight: THREE.AmbientLight;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -764,8 +765,14 @@ export class PaperRenderer {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
+    this.isPortraitAspect = w < h;
     this.isCompactMobile = w < 768 || h < 520;
-    this.camera = new THREE.PerspectiveCamera(this.isCompactMobile ? 49 : 44, w / h, 1, 760);
+    this.camera = new THREE.PerspectiveCamera(
+      this.isPortraitAspect ? 52 : this.isCompactMobile ? 49 : 44,
+      w / h,
+      1,
+      760
+    );
     this.camera.position.copy(this.camOffset);
     this.camera.lookAt(0, 0, 0);
 
@@ -1537,8 +1544,9 @@ export class PaperRenderer {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    this.isPortraitAspect = w < h;
     this.isCompactMobile = w < 768 || h < 520;
-    this.camera.fov = this.isCompactMobile ? 49 : 44;
+    this.camera.fov = this.isPortraitAspect ? 52 : this.isCompactMobile ? 49 : 44;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -3809,12 +3817,13 @@ export class PaperRenderer {
       this.fog.near = desiredFogNear;
       this.fog.far = desiredFogFar;
       this.camTarget.set(targetX, 0, targetZ);
-      const camScale = this.isCompactMobile ? 1.22 : 1;
+      const camScaleXZ = this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1;
+      const camScaleY = this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1;
       if (followPlayer) {
         this.desiredCamPos.set(
-          this.camTarget.x + this.camOffset.x * camScale,
-          this.camOffset.y * camScale,
-          this.camTarget.z + this.camOffset.z * camScale
+          this.camTarget.x + this.camOffset.x * camScaleXZ,
+          this.camOffset.y * camScaleY,
+          this.camTarget.z + this.camOffset.z * camScaleXZ
         );
       } else {
         this.desiredCamPos.set(
@@ -3835,12 +3844,13 @@ export class PaperRenderer {
       this.camTarget.x = THREE.MathUtils.damp(this.camTarget.x, targetX, targetLambda, dt);
       this.camTarget.z = THREE.MathUtils.damp(this.camTarget.z, targetZ, targetLambda, dt);
 
-      const camScale = this.isCompactMobile ? 1.22 : 1;
+      const camScaleXZ = this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1;
+      const camScaleY = this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1;
       if (followPlayer) {
         this.desiredCamPos.set(
-          this.camTarget.x + this.camOffset.x * camScale,
-          this.camOffset.y * camScale,
-          this.camTarget.z + this.camOffset.z * camScale
+          this.camTarget.x + this.camOffset.x * camScaleXZ,
+          this.camOffset.y * camScaleY,
+          this.camTarget.z + this.camOffset.z * camScaleXZ
         );
       } else {
         this.desiredCamPos.set(

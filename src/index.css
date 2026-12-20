@@ -243,6 +243,32 @@
   }
 }
 
+@media (max-width: 640px) and (orientation: portrait) {
+  .minimap-canvas {
+    width: 76px;
+    height: 76px;
+  }
+
+  .arcade-medallion {
+    width: 64px;
+    height: 64px;
+  }
+
+  .arcade-medallion-emblem {
+    width: 26px !important;
+    height: 26px !important;
+  }
+
+  .arcade-medallion-label {
+    font-size: 8px !important;
+    bottom: 5px !important;
+  }
+
+  .arcade-medallion-countdown {
+    font-size: 15px !important;
+  }
+}
+
 .world-conquest-backdrop {
   padding: 1rem;
 }

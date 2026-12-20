@@ -28,7 +28,7 @@ import {
 } from '../game/PaperEngine';
 import { POWERUP_CATALOG } from '../game/powerups';
 import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
-import { useIsCompactMobile, useTouchDevice } from '../hooks/useTouchDevice';
+import { useIsCompactMobile, useIsPortraitMobile, useTouchDevice } from '../hooks/useTouchDevice';
 import { ArcadeActionMedallion } from './ArcadeActionMedallion';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 import { Minimap } from './Minimap';
@@ -112,12 +112,13 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const isTouchDevice = useTouchDevice();
   const isCompactMobile = useIsCompactMobile();
+  const isPortraitMobile = useIsPortraitMobile();
 
   const visibleLeaderboard = useMemo(() => {
     const rows = hud.leaderboard.map((row, idx) => ({ row, rank: idx + 1 }));
-    if (!isCompactMobile || rows.length <= 3) return rows;
+    if ((!isCompactMobile && !isPortraitMobile) || rows.length <= 3) return rows;
     return rows.slice(0, 3);
-  }, [hud.leaderboard, isCompactMobile]);
+  }, [hud.leaderboard, isCompactMobile, isPortraitMobile]);
 
   const [dashKeyPressed, setDashKeyPressed] = useState(false);
   const [abilityKeyPressed, setAbilityKeyPressed] = useState(false);
@@ -157,7 +158,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const dashRemaining = dashActive ? hud.activePowerUps.dash : hud.activePowerUps.dashCooldown;
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none hud-safe-frame flex flex-col justify-between">
+    <div className="fixed inset-0 z-20 w-screen max-w-[100vw] overflow-hidden pointer-events-none hud-safe-frame flex flex-col justify-between">
       {/* Floating +3.8% capture popups */}
       {capturePopups.map((pop) => (
         <div
@@ -174,162 +175,251 @@ export const GameHud: React.FC<GameHudProps> = ({
       ))}
 
       {/* Top Row: Top-Left Progress & Reveal Card | Top-Center Banners | Top-Right Controls & Leaderboard */}
-      <div className="flex items-start justify-between gap-3">
-        {/* Top-left: Level name & target % progress bar, coins, character reveal card, active power-ups */}
-        <div
-          className={`flex flex-col ${
-            isCompactMobile
-              ? 'gap-1 max-w-[195px]'
-              : 'gap-2 max-w-[245px] sm:max-w-[275px]'
-          }`}
-        >
-          <div className="flex items-center gap-1 flex-wrap">
-            <div
-              className={`hud-glass rounded-2xl flex items-center flex-1 ${
-                isCompactMobile ? 'px-2 py-1 gap-1.5 min-w-[116px]' : 'px-3 py-2 gap-2.5 min-w-[152px]'
-              }`}
-            >
-              <span
-                className={`${isCompactMobile ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-md shadow-xs ring-1 ring-white/25 shrink-0`}
-                style={{ backgroundColor: playerColor }}
-              />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline justify-between gap-1.5">
+      <div className="flex flex-col w-full min-w-0">
+        <div className="flex items-start justify-between gap-2 sm:gap-3 w-full min-w-0">
+          {/* Top-left: Level name & target % progress bar, coins, character reveal card, active power-ups */}
+          <div
+            className={`flex flex-col min-w-0 ${
+              isPortraitMobile
+                ? 'flex-1 gap-1 max-w-[calc(100%-136px)]'
+                : isCompactMobile
+                  ? 'gap-1 max-w-[195px]'
+                  : 'gap-2 max-w-[245px] sm:max-w-[275px]'
+            }`}
+          >
+            {isPortraitMobile ? (
+              <>
+                {/* Compact Portrait Score & Level Card */}
+                <div className="hud-glass rounded-xl px-2.5 py-1.5 flex items-center gap-2 min-w-0">
                   <span
-                    className={`font-display font-bold text-white font-tabular leading-none ${
-                      isCompactMobile ? 'text-sm' : 'text-lg sm:text-xl'
-                    }`}
-                  >
-                    {hud.playerPercent.toFixed(1)}%
-                  </span>
-                  {!hud.endlessMode ? (
-                    <span className="text-[10px] font-extrabold text-amber-300 font-tabular">
-                      / {goalPct}%
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-0.5 text-[10px] font-extrabold text-amber-300">
-                      <InfinityIcon className="w-3 h-3" />
-                      MAX
-                    </span>
-                  )}
-                </div>
-                <div className="text-[10px] font-bold text-slate-300 truncate mt-0.5 flex items-center gap-1">
-                  <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: hud.level.biome.badgeColor }}
+                    className="w-2.5 h-2.5 rounded-sm shadow-xs ring-1 ring-white/25 shrink-0"
+                    style={{ backgroundColor: playerColor }}
                   />
-                  <span className="truncate">
-                    Lv.{hud.level.levelNumber} • {hud.level.title}
-                  </span>
-                </div>
-                {!hud.endlessMode && (
-                  <div className="w-full h-1.5 rounded-full bg-white/15 mt-1 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-150"
-                      style={{ width: `${stageProgress}%`, backgroundColor: playerColor }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Kills + Coin Counter Badge */}
-            <div className="flex flex-col gap-1">
-              <div
-                className={`hud-glass rounded-xl flex items-center gap-1 text-amber-300 font-extrabold font-tabular ${
-                  isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
-                }`}
-              >
-                <Coins className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} />
-                <span>{totalCoins}</span>
-                {hud.coinsEarnedRun > 0 && (
-                  <span className="text-[9px] sm:text-[10px] text-emerald-300">+{hud.coinsEarnedRun}</span>
-                )}
-              </div>
-              <div
-                key={hud.roundKills > 0 ? `kill-${hud.roundKills}` : 'kill-0'}
-                aria-label={`Round kills: ${hud.roundKills}`}
-                className={`hud-glass rounded-xl flex items-center justify-between gap-1 font-extrabold font-tabular pointer-events-none ${
-                  isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
-                } ${
-                  hud.roundKills > 0
-                    ? 'text-white ring-1 ring-rose-400/50 animate-kill-pop'
-                    : 'text-slate-200'
-                }`}
-              >
-                <Skull className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} />
-                <span>x{hud.roundKills}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Compact Next-Unlock Character Reveal Card (collapses to compact icon badge on mobile) */}
-          {nextUnlockChar ? (
-            isCompactMobile ? (
-              <div className="hud-glass rounded-xl px-2 py-1 inline-flex items-center gap-1.5 self-start">
-                <CharacterSilhouettePreview
-                  character={nextUnlockChar}
-                  revealPercent={nextUnlockPercent}
-                  owned={false}
-                  sizeClass="w-6 h-6"
-                />
-                <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
-                <span className="text-[10px] font-extrabold font-tabular text-amber-300">
-                  {nextUnlockPercent}%
-                </span>
-              </div>
-            ) : (
-              <div className="hud-glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5">
-                <CharacterSilhouettePreview
-                  character={nextUnlockChar}
-                  revealPercent={nextUnlockPercent}
-                  owned={false}
-                  sizeClass="w-9 h-9"
-                />
-                <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
-                    <div className="flex items-center gap-1 min-w-0 text-white">
-                      <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
-                      <span className="truncate">{nextUnlockChar.name}</span>
-                      <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                        Lv.{nextUnlockChar.startLevel}–{nextUnlockChar.endLevel}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="font-display font-bold text-base text-white font-tabular leading-none">
+                        {hud.playerPercent.toFixed(1)}%
+                      </span>
+                      {!hud.endlessMode ? (
+                        <span className="text-[10px] font-extrabold text-amber-300 font-tabular shrink-0">
+                          / {goalPct}%
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-0.5 text-[10px] font-extrabold text-amber-300 shrink-0">
+                          <InfinityIcon className="w-3 h-3" />
+                          MAX
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-300 truncate mt-0.5 flex items-center gap-1">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: hud.level.biome.badgeColor }}
+                      />
+                      <span className="truncate">
+                        Lv.{hud.level.levelNumber} • {hud.level.title}
                       </span>
                     </div>
-                    <span className="font-tabular text-amber-300 shrink-0">
-                      {nextUnlockPercent}%
-                    </span>
-                  </div>
-                  <div
-                    className="grid grid-cols-10 gap-0.5"
-                    aria-label={`Next unlock ${nextUnlockChar.name} reveal ${nextUnlockPercent}%`}
-                  >
-                    {Array.from({ length: 10 }, (_, idx) => {
-                      const filled = idx < revealedSteps;
-                      return (
-                        <span
-                          key={idx}
-                          className="h-1.5 rounded-full transition-colors duration-200"
-                          style={{
-                            backgroundColor: filled
-                              ? nextUnlockChar.trueColor
-                              : 'rgba(255, 255, 255, 0.14)',
-                          }}
+                    {!hud.endlessMode && (
+                      <div className="w-full h-1 rounded-full bg-white/15 mt-1 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-150"
+                          style={{ width: `${stageProgress}%`, backgroundColor: playerColor }}
                         />
-                      );
-                    })}
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-            )
-          ) : !isCompactMobile ? (
-            <div className="hud-glass rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-300">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                All Heroes Unlocked
-              </span>
-              <span className="font-tabular">100%</span>
-            </div>
-          ) : null}
+
+                {/* Combined Tight Stat Pill Row: Coins + Kills + Slim Gem Progress Chip */}
+                <div className="flex items-center gap-1 flex-wrap min-w-0">
+                  <div className="hud-glass rounded-lg px-2 py-0.5 flex items-center gap-1.5 text-[10px] font-extrabold font-tabular shrink-0">
+                    <span className="flex items-center gap-1 text-amber-300">
+                      <Coins className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>{totalCoins}</span>
+                      {hud.coinsEarnedRun > 0 && (
+                        <span className="text-emerald-300">+{hud.coinsEarnedRun}</span>
+                      )}
+                    </span>
+                    <span className="text-white/25">•</span>
+                    <span
+                      key={hud.roundKills > 0 ? `kill-${hud.roundKills}` : 'kill-0'}
+                      aria-label={`Round kills: ${hud.roundKills}`}
+                      className={`flex items-center gap-0.5 ${
+                        hud.roundKills > 0 ? 'text-white animate-kill-pop' : 'text-slate-200'
+                      }`}
+                    >
+                      <Skull className="w-3 h-3 text-rose-400 shrink-0" />
+                      <span>x{hud.roundKills}</span>
+                    </span>
+                  </div>
+
+                  {nextUnlockChar && (
+                    <div className="hud-glass rounded-lg px-1.5 py-0.5 inline-flex items-center gap-1 shrink-0">
+                      <CharacterSilhouettePreview
+                        character={nextUnlockChar}
+                        revealPercent={nextUnlockPercent}
+                        owned={false}
+                        sizeClass="w-4 h-4"
+                      />
+                      <span className="text-[10px] font-extrabold font-tabular text-amber-300">
+                        {nextUnlockPercent}%
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-1 flex-wrap">
+                  <div
+                    className={`hud-glass rounded-2xl flex items-center flex-1 ${
+                      isCompactMobile ? 'px-2 py-1 gap-1.5 min-w-[116px]' : 'px-3 py-2 gap-2.5 min-w-[152px]'
+                    }`}
+                  >
+                    <span
+                      className={`${isCompactMobile ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-md shadow-xs ring-1 ring-white/25 shrink-0`}
+                      style={{ backgroundColor: playerColor }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline justify-between gap-1.5">
+                        <span
+                          className={`font-display font-bold text-white font-tabular leading-none ${
+                            isCompactMobile ? 'text-sm' : 'text-lg sm:text-xl'
+                          }`}
+                        >
+                          {hud.playerPercent.toFixed(1)}%
+                        </span>
+                        {!hud.endlessMode ? (
+                          <span className="text-[10px] font-extrabold text-amber-300 font-tabular">
+                            / {goalPct}%
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-0.5 text-[10px] font-extrabold text-amber-300">
+                            <InfinityIcon className="w-3 h-3" />
+                            MAX
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-bold text-slate-300 truncate mt-0.5 flex items-center gap-1">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: hud.level.biome.badgeColor }}
+                        />
+                        <span className="truncate">
+                          Lv.{hud.level.levelNumber} • {hud.level.title}
+                        </span>
+                      </div>
+                      {!hud.endlessMode && (
+                        <div className="w-full h-1.5 rounded-full bg-white/15 mt-1 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-150"
+                            style={{ width: `${stageProgress}%`, backgroundColor: playerColor }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Kills + Coin Counter Badge */}
+                  <div className="flex flex-col gap-1">
+                    <div
+                      className={`hud-glass rounded-xl flex items-center gap-1 text-amber-300 font-extrabold font-tabular ${
+                        isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
+                      }`}
+                    >
+                      <Coins className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} />
+                      <span>{totalCoins}</span>
+                      {hud.coinsEarnedRun > 0 && (
+                        <span className="text-[9px] sm:text-[10px] text-emerald-300">+{hud.coinsEarnedRun}</span>
+                      )}
+                    </div>
+                    <div
+                      key={hud.roundKills > 0 ? `kill-${hud.roundKills}` : 'kill-0'}
+                      aria-label={`Round kills: ${hud.roundKills}`}
+                      className={`hud-glass rounded-xl flex items-center justify-between gap-1 font-extrabold font-tabular pointer-events-none ${
+                        isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
+                      } ${
+                        hud.roundKills > 0
+                          ? 'text-white ring-1 ring-rose-400/50 animate-kill-pop'
+                          : 'text-slate-200'
+                      }`}
+                    >
+                      <Skull className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} />
+                      <span>x{hud.roundKills}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Next-Unlock Character Reveal Card (collapses to compact icon badge on mobile) */}
+                {nextUnlockChar ? (
+                  isCompactMobile ? (
+                    <div className="hud-glass rounded-xl px-2 py-1 inline-flex items-center gap-1.5 self-start">
+                      <CharacterSilhouettePreview
+                        character={nextUnlockChar}
+                        revealPercent={nextUnlockPercent}
+                        owned={false}
+                        sizeClass="w-6 h-6"
+                      />
+                      <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span className="text-[10px] font-extrabold font-tabular text-amber-300">
+                        {nextUnlockPercent}%
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="hud-glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5">
+                      <CharacterSilhouettePreview
+                        character={nextUnlockChar}
+                        revealPercent={nextUnlockPercent}
+                        owned={false}
+                        sizeClass="w-9 h-9"
+                      />
+                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                          <div className="flex items-center gap-1 min-w-0 text-white">
+                            <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                            <span className="truncate">{nextUnlockChar.name}</span>
+                            <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                              Lv.{nextUnlockChar.startLevel}–{nextUnlockChar.endLevel}
+                            </span>
+                          </div>
+                          <span className="font-tabular text-amber-300 shrink-0">
+                            {nextUnlockPercent}%
+                          </span>
+                        </div>
+                        <div
+                          className="grid grid-cols-10 gap-0.5"
+                          aria-label={`Next unlock ${nextUnlockChar.name} reveal ${nextUnlockPercent}%`}
+                        >
+                          {Array.from({ length: 10 }, (_, idx) => {
+                            const filled = idx < revealedSteps;
+                            return (
+                              <span
+                                key={idx}
+                                className="h-1.5 rounded-full transition-colors duration-200"
+                                style={{
+                                  backgroundColor: filled
+                                    ? nextUnlockChar.trueColor
+                                    : 'rgba(255, 255, 255, 0.14)',
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                ) : !isCompactMobile ? (
+                  <div className="hud-glass rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-300">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      All Heroes Unlocked
+                    </span>
+                    <span className="font-tabular">100%</span>
+                  </div>
+                ) : null}
+              </>
+            )}
 
           {/* Active Power-Up Timer Pills */}
           <div className="flex flex-col gap-1 max-w-[210px]">
@@ -474,39 +564,41 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         </div>
 
-        {/* Centered transient callout banners (non-blocking, compact at top center) */}
-        <div className="flex flex-col items-center gap-1 max-w-[200px] sm:max-w-xs pt-0.5 pointer-events-none">
-          {(isCompactMobile ? killBanners.slice(-2) : killBanners).map((b) => (
-            <div
-              key={b.id}
-              className={`hud-glass rounded-full font-extrabold text-white flex items-center gap-1.5 shadow-md ${
-                isCompactMobile ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs gap-2'
-              }`}
-            >
-              <span
-                className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 ring-1 ring-white/40"
-                style={{ backgroundColor: b.color }}
-              />
-              <span className="truncate">{b.text}</span>
-            </div>
-          ))}
-        </div>
+        {/* Centered transient callout banners (non-blocking, compact at top center on desktop/landscape) */}
+        {!isPortraitMobile && (
+          <div className="flex flex-col items-center gap-1 max-w-[200px] sm:max-w-xs pt-0.5 pointer-events-none min-w-0">
+            {(isCompactMobile ? killBanners.slice(-1) : killBanners).map((b) => (
+              <div
+                key={b.id}
+                className={`hud-glass rounded-full font-extrabold text-white flex items-center gap-1.5 shadow-md ${
+                  isCompactMobile ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs gap-2'
+                }`}
+              >
+                <span
+                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 ring-1 ring-white/40"
+                  style={{ backgroundColor: b.color }}
+                />
+                <span className="truncate">{b.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Top-right: Settings & Sound Mute icon buttons above compact Leaderboard */}
-        <div className="flex flex-col items-end gap-1 sm:gap-2">
+        <div className="flex flex-col items-end gap-1 sm:gap-2 shrink-0 min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               className={`hud-glass rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer ${
-                isCompactMobile ? 'h-8 w-8' : 'h-10 w-10'
+                isCompactMobile || isPortraitMobile ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
               {muted ? (
-                <VolumeX className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-rose-400`} />
+                <VolumeX className={`${isCompactMobile || isPortraitMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-rose-400`} />
               ) : (
-                <Volume2 className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-amber-300`} />
+                <Volume2 className={`${isCompactMobile || isPortraitMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-amber-300`} />
               )}
             </button>
             <button
@@ -514,16 +606,20 @@ export const GameHud: React.FC<GameHudProps> = ({
               onClick={onOpenSettings}
               aria-label="Open settings"
               className={`hud-glass rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer ${
-                isCompactMobile ? 'h-8 w-8' : 'h-10 w-10'
+                isCompactMobile || isPortraitMobile ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
-              <Settings className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-slate-100`} />
+              <Settings className={`${isCompactMobile || isPortraitMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-slate-100`} />
             </button>
           </div>
 
           <div
             className={`hud-glass rounded-2xl ${
-              isCompactMobile ? 'p-1.5 w-[136px]' : 'p-2 w-[170px] sm:w-[214px]'
+              isPortraitMobile
+                ? 'p-1.5 w-[128px]'
+                : isCompactMobile
+                  ? 'p-1.5 w-[136px]'
+                  : 'p-2 w-[170px] sm:w-[214px]'
             }`}
           >
             <div className="flex flex-col gap-0.5 sm:gap-1">
@@ -533,7 +629,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                   <div
                     key={row.id}
                     className={`relative overflow-hidden rounded-lg sm:rounded-xl flex items-center justify-between gap-1 ${
-                      isCompactMobile ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs gap-2'
+                      isPortraitMobile
+                        ? 'px-1.5 py-0.5 text-[11px]'
+                        : isCompactMobile
+                          ? 'px-1.5 py-0.5 text-[10px]'
+                          : 'px-2 py-1 text-xs gap-2'
                     } ${
                       row.isPlayer
                         ? 'ring-1 ring-amber-400/80 bg-white/10 font-extrabold'
@@ -549,19 +649,19 @@ export const GameHud: React.FC<GameHudProps> = ({
                     />
                     <div className="relative flex items-center gap-1 sm:gap-1.5 min-w-0">
                       {rank === 1 ? (
-                        <Crown className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 fill-amber-400 shrink-0`} />
+                        <Crown className={`${isCompactMobile || isPortraitMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 fill-amber-400 shrink-0`} />
                       ) : (
                         <span className="w-3 text-center text-[9px] sm:text-[10px] text-slate-400 font-tabular shrink-0">
                           {rank}
                         </span>
                       )}
                       <span
-                        className={`${isCompactMobile ? 'w-2 h-2' : 'w-2.5 h-2.5'} rounded-sm shrink-0 ring-1 ring-white/30`}
+                        className={`${isCompactMobile || isPortraitMobile ? 'w-2 h-2' : 'w-2.5 h-2.5'} rounded-sm shrink-0 ring-1 ring-white/30`}
                         style={{ backgroundColor: row.color }}
                       />
-                      <span className="truncate text-white">{row.name}</span>
+                      <span className="truncate text-white min-w-0">{row.name}</span>
                     </div>
-                    <span className={`relative font-tabular text-amber-200 shrink-0 ${isCompactMobile ? 'text-[10px]' : 'text-[11px]'}`}>
+                    <span className={`relative font-tabular text-amber-200 shrink-0 text-right ${isCompactMobile ? 'text-[10px]' : 'text-[11px]'}`}>
                       {row.percent.toFixed(1)}%
                     </span>
                   </div>
@@ -570,6 +670,25 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           </div>
         </div>
+        </div>
+
+        {/* Portrait Kill Feed: max 1 compact toast centered just below the top bar */}
+        {isPortraitMobile && killBanners.length > 0 && (
+          <div className="flex justify-center mt-1.5 pointer-events-none">
+            {killBanners.slice(-1).map((b) => (
+              <div
+                key={b.id}
+                className="hud-glass rounded-full px-3 py-1 text-[11px] font-extrabold text-white flex items-center gap-1.5 shadow-md max-w-[260px]"
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/40"
+                  style={{ backgroundColor: b.color }}
+                />
+                <span className="truncate">{b.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Bottom Row: Circular Minimap (Bottom-Left) + Circular Arcade Action Medallions */}
