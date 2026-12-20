@@ -177,10 +177,17 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
       if (!pausedRef.current) {
         accumulator += frameDt;
-        while (accumulator >= FIXED_DT) {
+        let steps = 0;
+        while (accumulator >= FIXED_DT && steps < 4) {
           engine.step(FIXED_DT);
           accumulator -= FIXED_DT;
+          steps++;
         }
+        if (steps >= 4) {
+          accumulator = 0;
+        }
+      } else {
+        accumulator = 0;
       }
 
       const player = engine.getPlayer();

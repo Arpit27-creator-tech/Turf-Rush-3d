@@ -49,7 +49,7 @@ export const GRID_CELLS = GRID_RES * GRID_RES;
 export const STARTING_PATCH_RADIUS_WORLD = 7.5;
 
 // Top-level movement & steering tuning constants
-export const PLAYER_MOVE_SPEED = 24.5; // world units per second
+export const PLAYER_MOVE_SPEED = 19.0; // world units per second (balanced for country-sized arenas)
 export const PLAYER_TURN_SPEED = 9.8; // tight angular turn rate for player (rad/s)
 export const BOT_TURN_SPEED = 5.4; // angular turn rate for AI bots (rad/s)
 export const SELF_TRAIL_SAFE_DIST = 11.5; // safe arc-length tail buffer behind player (world units)
