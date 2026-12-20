@@ -16,8 +16,10 @@ import type {
   TrailStyleKind,
 } from '../game/cosmetics';
 import { getLevelConfig, type LevelConfig } from '../game/levelGenerator';
+import { hasSeenLoopGuide, markLoopGuideSeen } from '../game/onboarding';
 import { BiomeAtmosphereManager } from './biomeAtmosphere';
 import { buildCountryArenaMeshes } from './countryArenaBuilder';
+import { LoopGhostGuide } from './loopGhostGuide';
 import { FREEZE_PULSE_RADIUS, type PowerUpType } from '../game/powerups';
 import {
   GRID_RES,
@@ -178,6 +180,7 @@ interface PlayerVisual {
   shieldBubble: THREE.Mesh;
   speedAura: THREE.Mesh;
   magnetAura: THREE.Mesh;
+  spawnGraceRing: THREE.Mesh;
   stunGroup: THREE.Group;
   stunCyanRing: THREE.Mesh;
   stunGoldRing: THREE.Mesh;
@@ -607,6 +610,17 @@ export interface CapturePopupSpawn {
   screenY: number;
 }
 
+export interface DangerChevronState {
+  visible: boolean;
+  x: number;
+  y: number;
+  angleDeg: number;
+}
+
+const TRAIL_DANGER_RANGE_SQ = 15.5 * 15.5;
+const DANGER_AMBER_COLOR = new THREE.Color(0xf59e0b);
+const DANGER_RED_COLOR = new THREE.Color(0xef4444);
+
 export class PaperRenderer {
   private readonly container: HTMLElement;
   private readonly scene: THREE.Scene;
@@ -652,6 +666,10 @@ export class PaperRenderer {
   private readonly trailCoreTex: THREE.CanvasTexture;
   private readonly trailDesertTex: THREE.CanvasTexture;
   private readonly territoryGroup = new THREE.Group();
+  private readonly loopGhostGuide = new LoopGhostGuide();
+  private lastGhostSessionId = -1;
+  private trailDangerActive = false;
+  private dangerChevronCb: ((state: DangerChevronState | null) => void) | null = null;
   private lastTerritoryVersion = -1;
   private lastAppliedLevelNumber = -1;
   private lastWorldSessionId = -1;
@@ -684,6 +702,7 @@ export class PaperRenderer {
   private readonly auraRingGeo: THREE.BufferGeometry;
   private readonly speedAuraMat: THREE.MeshBasicMaterial;
   private readonly magnetAuraMat: THREE.MeshBasicMaterial;
+  private readonly spawnGraceMat: THREE.MeshBasicMaterial;
   private readonly stunRingGeo: THREE.BufferGeometry;
   private readonly stunRingCyanMat: THREE.MeshBasicMaterial;
   private readonly stunRingGoldMat: THREE.MeshBasicMaterial;
@@ -927,6 +946,7 @@ export class PaperRenderer {
     this.territoryMesh.renderOrder = 1;
     this.territoryGroup.add(this.territoryMesh);
     this.scene.add(this.territoryGroup);
+    this.scene.add(this.loopGhostGuide.group);
 
     // Shared Character Meshes, Face, Contact Shadow & Toppers
     this.cubeGeo = new RoundedBoxGeometry(2.1, 2.1, 2.1, 6, 0.36);
@@ -974,6 +994,12 @@ export class PaperRenderer {
       color: 0xa855f7,
       transparent: true,
       opacity: 0.85,
+    });
+    this.spawnGraceMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
     });
     this.stunRingGeo = new THREE.TorusGeometry(1.68, 0.085, 8, 28);
     this.stunRingCyanMat = new THREE.MeshBasicMaterial({
@@ -1158,6 +1184,7 @@ export class PaperRenderer {
       this.shieldBubbleMat,
       this.speedAuraMat,
       this.magnetAuraMat,
+      this.spawnGraceMat,
       this.stunRingCyanMat,
       this.stunRingGoldMat,
       this.stunCageMat,
@@ -1430,6 +1457,14 @@ export class PaperRenderer {
 
     this.rebuildCountryArena(level);
     this.biomeAtmosphere.rebuild(level.biomeId, level.arenaPolygon, this.quality);
+    this.clearShockwaves();
+    this.captureRippleTimer = 0;
+    this.captureBounceTimer = 0;
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.particles[i].active = false;
+      this.particleMesh.setMatrixAt(i, this.zeroMatrix);
+    }
+    this.particleMesh.instanceMatrix.needsUpdate = true;
 
     const tex = this.getBiomeTexture(level.biomeId);
     const tileRepeat = Math.max(
@@ -1540,6 +1575,10 @@ export class PaperRenderer {
     this.biomeAtmosphere.setQuality(quality);
   }
 
+  setDangerChevronCallback(cb: ((state: DangerChevronState | null) => void) | null): void {
+    this.dangerChevronCb = cb;
+  }
+
   resize(): void {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
@@ -1611,6 +1650,10 @@ export class PaperRenderer {
         if (captureVis) captureVis.cheekSurgeTimer = 0.85;
 
         if (ev.entityId === playerId) {
+          if (!hasSeenLoopGuide()) {
+            markLoopGuideSeen();
+            this.loopGhostGuide.triggerFadeOut();
+          }
           this.captureBounceTimer = 0.26;
           this.captureRippleTimer = 0.25;
           const span = Math.max(1, this.currentGridHalfExtent * 2);
@@ -1826,6 +1869,93 @@ export class PaperRenderer {
         vis.hasVisualPose = false;
         vis.tailStreakCount = 0;
       }
+    }
+
+    // Level 1 zero-text interactive ghost loop guide (shown once on player's very first match)
+    const activePlayer = engine.getPlayer();
+    if (
+      engine.phase === 'playing' &&
+      engine.currentLevel.levelNumber === 1 &&
+      !hasSeenLoopGuide() &&
+      activePlayer &&
+      activePlayer.alive
+    ) {
+      if (this.lastGhostSessionId !== engine.worldSessionId) {
+        this.lastGhostSessionId = engine.worldSessionId;
+        this.loopGhostGuide.showForSpawn(
+          activePlayer.x,
+          activePlayer.z,
+          engine.currentLevel.arenaPolygon
+        );
+      }
+    } else if (engine.phase !== 'playing' && this.loopGhostGuide.isActive()) {
+      this.loopGhostGuide.hide();
+    }
+    this.loopGhostGuide.update(dt, this.elapsed);
+
+    // Trail-danger telegraph: detect if an enemy bot is within cutting range of player's exposed trail
+    let threatBot: PaperPlayer | null = null;
+    if (
+      engine.phase === 'playing' &&
+      activePlayer &&
+      activePlayer.alive &&
+      activePlayer.trailPoints.length >= 2
+    ) {
+      let bestDistSq = TRAIL_DANGER_RANGE_SQ;
+      const pts = activePlayer.trailPoints;
+      const step = pts.length > 40 ? 2 : 1;
+      for (const bot of engine.players) {
+        if (!bot.isBot || !bot.alive || bot.stunTimer > 0) continue;
+        for (let i = 0; i < pts.length; i += step) {
+          const dx = bot.x - pts[i].x;
+          const dz = bot.z - pts[i].z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            threatBot = bot;
+          }
+        }
+        const lastPt = pts[pts.length - 1];
+        const ldx = bot.x - lastPt.x;
+        const ldz = bot.z - lastPt.z;
+        const ldSq = ldx * ldx + ldz * ldz;
+        if (ldSq < bestDistSq) {
+          bestDistSq = ldSq;
+          threatBot = bot;
+        }
+      }
+    }
+    this.trailDangerActive = threatBot !== null;
+
+    if (threatBot && this.dangerChevronCb) {
+      this.projVec.set(threatBot.x, 1.0, threatBot.z);
+      this.projVec.project(this.camera);
+      const behind = this.projVec.z > 1;
+      let ndcX = behind ? -this.projVec.x : this.projVec.x;
+      let ndcY = behind ? -this.projVec.y : this.projVec.y;
+      if (behind || Math.abs(ndcX) > 0.78 || Math.abs(ndcY) > 0.78) {
+        const w = this.container.clientWidth || window.innerWidth;
+        const h = this.container.clientHeight || window.innerHeight;
+        const margin = 28;
+        const halfW = Math.max(40, w * 0.5 - margin);
+        const halfH = Math.max(40, h * 0.5 - margin);
+        const dx = ndcX * (w * 0.5);
+        const dy = -ndcY * (h * 0.5);
+        const scale = Math.max(Math.abs(dx) / halfW, Math.abs(dy) / halfH, 1e-4);
+        const clampedX = w * 0.5 + dx / scale;
+        const clampedY = h * 0.5 + dy / scale;
+        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        this.dangerChevronCb({
+          visible: true,
+          x: clampedX,
+          y: clampedY,
+          angleDeg,
+        });
+      } else {
+        this.dangerChevronCb(null);
+      }
+    } else {
+      this.dangerChevronCb?.(null);
     }
 
     if (this.lastTerritoryVersion !== engine.territoryVersion) {
@@ -2104,16 +2234,29 @@ export class PaperRenderer {
         vis.topperSpark.rotation.y = this.elapsed * 2.6;
       }
 
-      // Pulse, Speed, Dash Boost, Glacial Veil & Sandstorm upright 3D ribbon opacity
-      if (p.speedTimer > 0 || p.dashTimer > 0 || p.veilTimer > 0 || p.sandstormTimer > 0) {
+      // Pulse, Speed, Dash Boost, Glacial Veil, Sandstorm & Trail-Danger Warning Tint
+      if (!p.isBot && this.trailDangerActive) {
+        const warnWave = 0.5 + 0.5 * Math.sin(this.elapsed * 18);
+        this.tmpColor.copy(DANGER_AMBER_COLOR).lerp(DANGER_RED_COLOR, warnWave);
+        vis.ribbonMat.color.set(p.skin.trail).lerp(this.tmpColor, 0.55 + 0.45 * warnWave);
+        vis.ribbonCoreMat.color.copy(this.tmpColor);
         vis.ribbonMat.opacity = 1.0;
         vis.ribbonCoreMat.opacity = 1.0;
-      } else if (p.trailStyle === 'pulse') {
-        vis.ribbonMat.opacity = 0.65 + 0.3 * Math.sin(this.elapsed * 8.5);
-        vis.ribbonCoreMat.opacity = 0.72 + 0.25 * Math.sin(this.elapsed * 8.5);
-      } else if (p.trailStyle !== 'neon') {
-        vis.ribbonMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
-        vis.ribbonCoreMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
+      } else {
+        vis.ribbonMat.color.set(p.skin.trail);
+        vis.ribbonCoreMat.color
+          .set(p.skin.trail)
+          .lerp(this.tmpColor.setHex(0xffffff), p.isBot ? 0.42 : 0.72);
+        if (p.speedTimer > 0 || p.dashTimer > 0 || p.veilTimer > 0 || p.sandstormTimer > 0) {
+          vis.ribbonMat.opacity = 1.0;
+          vis.ribbonCoreMat.opacity = 1.0;
+        } else if (p.trailStyle === 'pulse') {
+          vis.ribbonMat.opacity = 0.65 + 0.3 * Math.sin(this.elapsed * 8.5);
+          vis.ribbonCoreMat.opacity = 0.72 + 0.25 * Math.sin(this.elapsed * 8.5);
+        } else if (p.trailStyle !== 'neon') {
+          vis.ribbonMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
+          vis.ribbonCoreMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
+        }
       }
 
       // Shield bubble, speed/dash aura, and magnet ring
@@ -2138,6 +2281,16 @@ export class PaperRenderer {
         vis.magnetAura.rotation.z -= 0.12;
       } else {
         vis.magnetAura.visible = false;
+      }
+
+      if (p.spawnGraceTimer > 0) {
+        vis.spawnGraceRing.visible = true;
+        const fadeOut = Math.min(1, p.spawnGraceTimer / 0.6);
+        this.spawnGraceMat.opacity = (0.42 + 0.28 * Math.sin(this.elapsed * 10)) * fadeOut;
+        vis.spawnGraceRing.scale.setScalar(1.08 + 0.08 * Math.sin(this.elapsed * 7));
+        vis.spawnGraceRing.rotation.z -= 2.2 * dt;
+      } else {
+        vis.spawnGraceRing.visible = false;
       }
 
       if (stunned) {
@@ -2783,6 +2936,12 @@ export class PaperRenderer {
     magnetAura.visible = false;
     group.add(magnetAura);
 
+    const spawnGraceRing = new THREE.Mesh(this.auraRingGeo, this.spawnGraceMat);
+    spawnGraceRing.rotation.x = Math.PI / 2;
+    spawnGraceRing.position.y = -0.78;
+    spawnGraceRing.visible = false;
+    group.add(spawnGraceRing);
+
     // 2.0s Stun + Cut-Immunity electric indicator (crackling cyan/gold rings + static cage)
     const stunGroup = new THREE.Group();
     const stunCyanRing = new THREE.Mesh(this.stunRingGeo, this.stunRingCyanMat);
@@ -3016,6 +3175,7 @@ export class PaperRenderer {
       shieldBubble,
       speedAura,
       magnetAura,
+      spawnGraceRing,
       stunGroup,
       stunCyanRing,
       stunGoldRing,
@@ -3973,6 +4133,7 @@ export class PaperRenderer {
 
     for (const g of this.arenaDynamicGeometries) g.dispose();
     this.biomeAtmosphere.dispose();
+    this.loopGhostGuide.dispose();
     for (const g of this.disposableGeometries) g.dispose();
     for (const m of this.disposableMaterials) m.dispose();
     for (const t of this.disposableTextures) t.dispose();

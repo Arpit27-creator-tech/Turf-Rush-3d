@@ -62,6 +62,7 @@ export const TURN_SPEED = BOT_TURN_SPEED;
 export const DASH_DURATION = 0.65; // seconds
 export const DASH_COOLDOWN = 4.0; // seconds
 export const DASH_SPEED_MULT = 1.65;
+export const SPAWN_GRACE_DURATION = 2.8; // seconds of early-match spawn protection for player
 export const VOLT_SHOCK_RADIUS = 20.0; // world units AOE radius for Volt Spark's [E] ability
 export const VOLT_STUN_DURATION = 2.0; // seconds hit bots are stunned and protected from cuts
 export const VOLT_SHOCK_COOLDOWN = 10.0; // seconds cooldown for Thunder Shock
@@ -180,6 +181,7 @@ export interface PaperPlayer {
   // Power-up & Dash timers
   speedTimer: number;
   shieldTimer: number;
+  spawnGraceTimer: number;
   frozenTimer: number;
   magnetTimer: number;
   freezePulseTimer: number;
@@ -573,6 +575,7 @@ export class PaperEngine {
       enemyTerritoryColor: '#ffffff',
       speedTimer: 0,
       shieldTimer: 0,
+      spawnGraceTimer: 0,
       frozenTimer: 0,
       magnetTimer: 0,
       freezePulseTimer: 0,
@@ -617,6 +620,7 @@ export class PaperEngine {
     this.resetWorld(true);
 
     const player = this.playerEntity!;
+    player.spawnGraceTimer = SPAWN_GRACE_DURATION;
     this.miniFollowers.length = 0;
     this.playerBreadcrumbs.length = 0;
     this.playerBreadcrumbDist = 0;
@@ -1139,6 +1143,7 @@ export class PaperEngine {
 
       if (p.speedTimer > 0) p.speedTimer = Math.max(0, p.speedTimer - dt);
       if (p.shieldTimer > 0) p.shieldTimer = Math.max(0, p.shieldTimer - dt);
+      if (p.spawnGraceTimer > 0) p.spawnGraceTimer = Math.max(0, p.spawnGraceTimer - dt);
       if (p.frozenTimer > 0) p.frozenTimer = Math.max(0, p.frozenTimer - dt);
       if (p.magnetTimer > 0) p.magnetTimer = Math.max(0, p.magnetTimer - dt);
       if (p.freezePulseTimer > 0) p.freezePulseTimer = Math.max(0, p.freezePulseTimer - dt);
@@ -1565,7 +1570,12 @@ export class PaperEngine {
         }
 
         if (hit) {
-          if (target.shieldTimer <= 0 && target.stunTimer <= 0 && target.veilTimer <= 0) {
+          if (
+            target.shieldTimer <= 0 &&
+            target.stunTimer <= 0 &&
+            target.veilTimer <= 0 &&
+            target.spawnGraceTimer <= 0
+          ) {
             this.eliminatePlayer(target, mover, 'trail');
           }
         }
@@ -1575,12 +1585,14 @@ export class PaperEngine {
 
       for (const other of this.players) {
         if (!other.alive || other.id <= mover.id) continue;
-        // Skip head-on elimination checks when either entity is stunned or in Glacial Veil
+        // Skip head-on elimination checks when either entity is stunned, in Glacial Veil, or in Spawn Grace
         if (
           mover.stunTimer > 0 ||
           other.stunTimer > 0 ||
           mover.veilTimer > 0 ||
-          other.veilTimer > 0
+          other.veilTimer > 0 ||
+          mover.spawnGraceTimer > 0 ||
+          other.spawnGraceTimer > 0
         ) {
           continue;
         }

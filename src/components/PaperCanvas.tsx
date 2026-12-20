@@ -57,6 +57,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
   });
   const activePointerIdRef = useRef<number | null>(null);
   const joyOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dangerChevronRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -65,6 +66,16 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const engine = engineRef.current;
     const renderer = new PaperRenderer(container);
     rendererRef.current = renderer;
+    renderer.setDangerChevronCallback((state) => {
+      const el = dangerChevronRef.current;
+      if (!el) return;
+      if (!state || !state.visible) {
+        el.style.opacity = '0';
+        return;
+      }
+      el.style.opacity = '1';
+      el.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) translate(-50%, -50%) rotate(${state.angleDeg}deg)`;
+    });
 
     const handleResize = () => renderer.resize();
     window.addEventListener('resize', handleResize);
@@ -220,6 +231,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
+      renderer.setDangerChevronCallback(null);
       renderer.dispose();
       rendererRef.current = null;
     };
@@ -304,6 +316,27 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
             height: 34,
           }}
         />
+      </div>
+      {/* Minimal screen-border red directional chevron when a threatening bot is near/off camera edge */}
+      <div
+        ref={dangerChevronRef}
+        aria-hidden="true"
+        className="fixed top-0 left-0 z-25 pointer-events-none opacity-0 transition-opacity duration-100"
+      >
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          className="drop-shadow-[0_2px_8px_rgba(239,68,68,0.8)]"
+        >
+          <path
+            d="M27 16L10 6l4.2 10L10 26l17-10z"
+            fill="#EF4444"
+            stroke="#FFFFFF"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
     </div>
   );

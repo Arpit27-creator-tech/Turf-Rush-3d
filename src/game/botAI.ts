@@ -8,7 +8,7 @@ import type { ArenaPowerUp, PowerUpType } from './powerups.ts';
 
 export type BotState = 'EXPAND' | 'RETREAT' | 'INTERCEPT' | 'POWERUP';
 
-export type BotArchetypeId = 'cautious' | 'hunter' | 'balanced';
+export type BotArchetypeId = 'greedy' | 'hunter' | 'safe';
 
 export interface BotArchetypeProfile {
   id: BotArchetypeId;
@@ -31,39 +31,39 @@ export interface BotArchetypeProfile {
  * Distinct bot personality profiles assigned deterministically across bot IDs.
  */
 export const BOT_ARCHETYPES: Record<BotArchetypeId, BotArchetypeProfile> = {
-  cautious: {
-    id: 'cautious',
-    label: 'Cautious',
-    aggressionBias: 0.72,
-    loopScale: 0.74,
-    retreatSensitivity: 1.32,
-    interceptChance: 0.45,
-    powerupPriority: 1.08,
-    baseArcRate: 0.92,
-  },
-  balanced: {
-    id: 'balanced',
-    label: 'Balanced',
-    aggressionBias: 1.0,
-    loopScale: 1.0,
-    retreatSensitivity: 1.0,
-    interceptChance: 0.74,
-    powerupPriority: 1.0,
-    baseArcRate: 0.68,
+  greedy: {
+    id: 'greedy',
+    label: 'Greedy',
+    aggressionBias: 0.92,
+    loopScale: 1.38,
+    retreatSensitivity: 0.72,
+    interceptChance: 0.55,
+    powerupPriority: 1.05,
+    baseArcRate: 0.46,
   },
   hunter: {
     id: 'hunter',
     label: 'Hunter',
-    aggressionBias: 1.34,
-    loopScale: 1.24,
-    retreatSensitivity: 0.78,
-    interceptChance: 0.94,
+    aggressionBias: 1.42,
+    loopScale: 1.0,
+    retreatSensitivity: 0.85,
+    interceptChance: 0.95,
     powerupPriority: 1.15,
-    baseArcRate: 0.52,
+    baseArcRate: 0.65,
+  },
+  safe: {
+    id: 'safe',
+    label: 'Safe',
+    aggressionBias: 0.68,
+    loopScale: 0.68,
+    retreatSensitivity: 1.38,
+    interceptChance: 0.4,
+    powerupPriority: 1.08,
+    baseArcRate: 0.95,
   },
 };
 
-const ARCHETYPE_ORDER: readonly BotArchetypeId[] = ['balanced', 'hunter', 'cautious'];
+const ARCHETYPE_ORDER: readonly BotArchetypeId[] = ['greedy', 'hunter', 'safe'];
 
 /**
  * Assigns a deterministic bot personality archetype from the bot's numeric ID.
@@ -134,6 +134,7 @@ export interface BotActorSnapshot {
   readonly angle: number;
   readonly speedTimer: number;
   readonly shieldTimer: number;
+  readonly spawnGraceTimer: number;
   readonly frozenTimer: number;
   readonly dashTimer: number;
   readonly trailPoints: readonly BotTrailPoint[];
@@ -330,7 +331,12 @@ export function updateBotController(ctx: BotUpdateContext): void {
     }
 
     // Evaluate intercept opportunity on unshielded rival trails
-    if (!canConsiderIntercept || other.shieldTimer > 0 || other.trailPoints.length < 3) {
+    if (
+      !canConsiderIntercept ||
+      other.shieldTimer > 0 ||
+      other.spawnGraceTimer > 0 ||
+      other.trailPoints.length < 3
+    ) {
       continue;
     }
 

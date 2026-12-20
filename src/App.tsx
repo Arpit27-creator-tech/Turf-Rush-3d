@@ -2,8 +2,15 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/soundEngine';
 import { soundFx } from './audio/soundFx';
 import { resetGameProgress } from './game/resetGame';
+import {
+  claimDailyHotCountryToday,
+  isDailyHotCountryAvailable,
+} from './game/dailyHotCountry';
+import { haptics } from './mobile/haptics';
+import { sdkBridge } from './sdk/sdkBridge';
 import { CharacterUnlockModal } from './components/CharacterUnlockModal';
 import { CosmeticsModal } from './components/CosmeticsModal';
+import { CountryTransitionCard } from './components/CountryTransitionCard';
 import { GameHud, type KillBannerItem } from './components/GameHud';
 import { GuideModal } from './components/GuideModal';
 import { MainMenuOverlay, type MenuModalType } from './components/MainMenuOverlay';
@@ -180,6 +187,11 @@ export function App() {
   const [capturePopups, setCapturePopups] = useState<CapturePopupSpawn[]>([]);
   const [resetToastVisible, setResetToastVisible] = useState(false);
   const resetToastTimerRef = useRef<number | null>(null);
+  const [transitionLevel, setTransitionLevel] = useState<ReturnType<typeof getLevelConfig> | null>(
+    null
+  );
+  const transitionTimerRef = useRef<number | null>(null);
+  const sfxEnabledRef = useRef<boolean>(inventory.settings.sfxEnabled);
   const bannerIdRef = useRef(1);
 
   const activeLevelForUnlock =
@@ -201,6 +213,10 @@ export function App() {
     soundEngine.setSfxEnabled(inventory.settings.sfxEnabled);
     soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
     rendererRef.current?.setQuality(inventory.settings.graphicsQuality);
+    void sdkBridge.init((adMuted) => {
+      soundEngine.setMutedForAd(adMuted);
+      soundFx.setMuted(adMuted || soundEngine.isMuted() || !sfxEnabledRef.current);
+    });
     // Initial mount sync only; subsequent updates happen in handlers
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -257,6 +273,7 @@ export function App() {
       updateInventory((prev) => {
         const nextSettings: GameSettings = { ...prev.settings, ...patch };
         if (patch.sfxEnabled !== undefined) {
+          sfxEnabledRef.current = nextSettings.sfxEnabled;
           soundEngine.setSfxEnabled(nextSettings.sfxEnabled);
           soundFx.setMuted(soundEngine.isMuted() || !nextSettings.sfxEnabled);
         }
@@ -325,6 +342,17 @@ export function App() {
     setActiveModal(modal);
   }, []);
 
+  const showCountryTransition = useCallback((levelNumber: number) => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+    }
+    setTransitionLevel(getLevelConfig(levelNumber));
+    transitionTimerRef.current = window.setTimeout(() => {
+      setTransitionLevel(null);
+      transitionTimerRef.current = null;
+    }, 680);
+  }, []);
+
   const handlePlayLevel = useCallback(
     (levelNumber: number) => {
       soundEngine.unlock();
@@ -337,6 +365,7 @@ export function App() {
       setKillBanners([]);
       setCapturePopups([]);
       runBaselineBestRef.current = inventory.bestPercent;
+      showCountryTransition(levelNumber);
       engineRef.current.startPlayerGame(
         nickname,
         inventory.equippedSkinId,
@@ -356,6 +385,7 @@ export function App() {
       inventory.equippedTrailId,
       inventory.equippedTopperId,
       equippedRevealPct,
+      showCountryTransition,
     ]
   );
 
@@ -385,6 +415,7 @@ export function App() {
     setKillBanners([]);
     setCapturePopups([]);
     runBaselineBestRef.current = inventory.bestPercent;
+    showCountryTransition(nextLevel);
     engineRef.current.startPlayerGame(
       nickname,
       inventory.equippedSkinId,
@@ -404,6 +435,7 @@ export function App() {
     inventory.equippedTrailId,
     inventory.equippedTopperId,
     equippedRevealPct,
+    showCountryTransition,
   ]);
 
   const handleContinueEndless = useCallback(() => {
@@ -757,12 +789,14 @@ export function App() {
       for (const ev of events) {
         if (ev.type === 'capture' && ev.entityId === playerId) {
           soundFx.playCapturePop(ev.percentGained, ev.comboCount);
+          haptics.impactLight();
           if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
         } else if (ev.type === 'powerup' && ev.entityId === playerId) {
           soundEngine.playPowerUp(ev.powerType);
         } else if (ev.type === 'kill') {
           if (ev.killerId === playerId) {
             soundFx.playEliminationChime();
+            haptics.impactMedium();
             if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
             newBanners.push({
               id: bannerIdRef.current++,
@@ -780,6 +814,8 @@ export function App() {
           }
         } else if (ev.type === 'level_clear') {
           soundFx.playVictoryFanfare();
+          haptics.notifySuccess();
+          sdkBridge.happytime();
           earnedCoinsDelta += ev.rewardCoins;
           clearedEvent = ev;
         } else if (ev.type === 'player_died') {
@@ -804,6 +840,7 @@ export function App() {
         );
         if (advance.newlyUnlocked) {
           newlyUnlockedMeshId = `mesh_${advance.character.meshKind}`;
+          sdkBridge.happytime();
         }
 
         const activePct = getActivePlayerRenderRevealPercent(advance.nextState);
@@ -822,6 +859,16 @@ export function App() {
         nextBestPercent = bestScorePercent;
         runBaselineBestRef.current = bestScorePercent;
 
+        const clearedCountry = getCountryByLevelNumber(clearedEvent.levelNumber);
+        let dailyHotBonusApplied = false;
+        let finalCoinsEarned = clearedEvent.coinsEarnedRun;
+        if (clearedCountry && isDailyHotCountryAvailable(clearedCountry.id)) {
+          claimDailyHotCountryToday();
+          dailyHotBonusApplied = true;
+          earnedCoinsDelta += clearedEvent.coinsEarnedRun;
+          finalCoinsEarned = clearedEvent.coinsEarnedRun * 2;
+        }
+
         setMatchSummary({
           outcome: 'clear',
           level: getLevelConfig(clearedEvent.levelNumber),
@@ -831,7 +878,8 @@ export function App() {
           isNewBest,
           timePlayedSeconds: clearedEvent.survivalTime,
           killsCount: clearedEvent.kills,
-          coinsEarned: clearedEvent.coinsEarnedRun,
+          coinsEarned: finalCoinsEarned,
+          dailyHotBonusApplied,
           starsEarned: clearedEvent.starsEarned,
           canRevive: false,
         });
@@ -934,16 +982,36 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [capturePopups]);
 
+  useEffect(() => {
+    const isActivelyPlaying =
+      hud.phase === 'playing' &&
+      activeModal === 'none' &&
+      unlockModalData === null &&
+      transitionLevel === null &&
+      matchSummary === null;
+    if (isActivelyPlaying) {
+      sdkBridge.gameplayStart();
+    } else {
+      sdkBridge.gameplayStop();
+    }
+  }, [hud.phase, activeModal, unlockModalData, transitionLevel, matchSummary]);
+
   return (
     <main className="relative w-full h-full overflow-hidden">
       <PaperCanvas
         engineRef={engineRef}
         rendererRef={rendererRef}
-        paused={unlockModalData !== null}
+        paused={
+          unlockModalData !== null ||
+          transitionLevel !== null ||
+          (hud.phase === 'playing' && activeModal !== 'none')
+        }
         onHudUpdate={handleHudUpdate}
         onEvents={handleEvents}
         onCapturePopup={handleCapturePopup}
       />
+
+      {transitionLevel && <CountryTransitionCard level={transitionLevel} />}
 
       {hud.phase === 'playing' && (
         <GameHud

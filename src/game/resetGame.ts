@@ -2,6 +2,8 @@ import {
   resetCharacterRevealStorage,
   type CharacterRevealState,
 } from './characterReveal';
+import { resetLoopGuideSeen } from './onboarding';
+import { resetDailyHotCountryClaimed } from './dailyHotCountry';
 import {
   loadInventory,
   resetInventoryStorage,
@@ -29,6 +31,8 @@ export interface ResetGameResult {
  */
 export function resetGameProgress(preservedSettings?: GameSettings): ResetGameResult {
   resetInventoryStorage();
+  resetLoopGuideSeen();
+  resetDailyHotCountryClaimed();
   const revealState = resetCharacterRevealStorage();
 
   try {

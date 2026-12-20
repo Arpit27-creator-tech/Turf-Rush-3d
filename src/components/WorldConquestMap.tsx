@@ -16,6 +16,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { getBiomeById } from '../game/biomes';
 import { useCompactViewport } from '../hooks/useTouchDevice';
 import type { PlayerInventoryState } from '../game/cosmetics';
+import { getDailyHotCountry, isDailyHotCountryClaimedToday } from '../game/dailyHotCountry';
 import {
   CONTINENT_VIEWPORTS,
   countConqueredCountries,
@@ -97,6 +98,9 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
     () => getNextTargetCountry(clearedCountries),
     [clearedCountries]
   );
+  const dailyHotCountry = useMemo(() => getDailyHotCountry(), []);
+  const dailyHotClaimed = isDailyHotCountryClaimedToday();
+  const dailyHotAvailable = !dailyHotClaimed;
 
   const initialSelected = useMemo(() => {
     const byLvl = getCountryByLevelNumber(selectedLevelNumber);
@@ -545,12 +549,14 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 const bonusCleared = isBonusCleared(country, record);
                 const isSelected = selectedCountry.id === country.id;
                 const isNextTarget = nextTargetCountry.id === country.id;
+                const isDailyHot = country.id === dailyHotCountry.id;
                 const isHovered = hoveredCountryId === country.id;
                 const dimmedByContinent =
                   activeContinent !== 'All' && country.continent !== activeContinent && !isSelected;
 
                 // Bright light-arcade country palette:
                 // - Available / Unconquered: warm-white (#FFFFFF, stroke #64748B, hover #FEF08A)
+                // - Daily Hot Country: warm amber-gold (#FEF3C7, stroke #F59E0B)
                 // - Conquered: vibrant emerald (#22C55E, stroke #15803D or #D97706 gold if bonus)
                 // - Selected / Next Target: bold sky-blue (#0284C7) with crisp white border
                 let fill = '#FFFFFF';
@@ -558,13 +564,17 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 let strokeWidth = 1;
 
                 if (isSelected) {
-                  fill = isConquered ? '#22C55E' : '#0284C7';
+                  fill = isConquered ? '#22C55E' : isDailyHot && dailyHotAvailable ? '#F59E0B' : '#0284C7';
                   stroke = isConquered && bonusCleared ? '#FACC15' : '#FFFFFF';
                   strokeWidth = 2.1;
                 } else if (isConquered) {
                   fill = isHovered ? '#4ADE80' : '#22C55E';
-                  stroke = bonusCleared ? '#D97706' : '#15803D';
-                  strokeWidth = bonusCleared ? 1.8 : 1.15;
+                  stroke = isDailyHot && dailyHotAvailable ? '#F59E0B' : bonusCleared ? '#D97706' : '#15803D';
+                  strokeWidth = isDailyHot && dailyHotAvailable ? 2.1 : bonusCleared ? 1.8 : 1.15;
+                } else if (isDailyHot && dailyHotAvailable) {
+                  fill = isHovered ? '#FDE68A' : '#FEF3C7';
+                  stroke = '#D97706';
+                  strokeWidth = 1.9;
                 } else if (isNextTarget) {
                   fill = '#0284C7';
                   stroke = '#FFFFFF';
@@ -618,6 +628,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 const bonusCleared = isBonusCleared(country, record);
                 const isSelected = selectedCountry.id === country.id;
                 const isNextTarget = nextTargetCountry.id === country.id;
+                const isDailyHot = country.id === dailyHotCountry.id;
                 const dimmedByContinent =
                   activeContinent !== 'All' && country.continent !== activeContinent && !isSelected;
 
@@ -629,6 +640,43 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                     transform={`translate(${shape.cx}, ${shape.cy}) scale(${pinScale})`}
                     className="pointer-events-none"
                   >
+                    {/* Daily Hot Country 2x COINS pulsing amber/gold badge */}
+                    {isDailyHot && dailyHotAvailable && (
+                      <g transform="translate(0, -11)">
+                        <circle
+                          cx={0}
+                          cy={11}
+                          r={12}
+                          fill="none"
+                          stroke="#F59E0B"
+                          strokeWidth={2}
+                          className="animate-map-pulse"
+                        />
+                        <g filter="url(#pin-shadow)">
+                          <rect
+                            x={-21}
+                            y={-6.5}
+                            width={42}
+                            height={13}
+                            rx={6.5}
+                            fill="#F59E0B"
+                            stroke="#FFFBEB"
+                            strokeWidth={1.3}
+                          />
+                          <text
+                            x={0}
+                            y={2.4}
+                            textAnchor="middle"
+                            fontSize="7.2"
+                            fontWeight="900"
+                            fill="#451A03"
+                            letterSpacing="0.3"
+                          >
+                            2× COINS
+                          </text>
+                        </g>
+                      </g>
+                    )}
                     {/* Pulse halo for Selected or Next Target */}
                     {(isSelected || isNextTarget) && (
                       <>
@@ -761,6 +809,17 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                     <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 font-tabular shrink-0">
                       Lv.{selectedCountry.levelNumber}
                     </span>
+                    {selectedCountry.id === dailyHotCountry.id && (
+                      <span
+                        className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                          dailyHotAvailable
+                            ? 'bg-amber-300 text-amber-950 border-amber-500'
+                            : 'bg-slate-100 text-slate-500 border-slate-300'
+                        }`}
+                      >
+                        {dailyHotAvailable ? '2× DAILY BONUS' : '2× CLAIMED'}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 truncate">
                     <span className="inline-flex items-center gap-1 truncate">
@@ -803,6 +862,18 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                   <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 font-tabular">
                     Lv.{selectedCountry.levelNumber}
                   </span>
+
+                  {selectedCountry.id === dailyHotCountry.id && (
+                    <span
+                      className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border flex items-center gap-1 ${
+                        dailyHotAvailable
+                          ? 'bg-amber-300 text-amber-950 border-amber-500 shadow-[0_2px_0_#D97706]'
+                          : 'bg-slate-100 text-slate-500 border-slate-300'
+                      }`}
+                    >
+                      {dailyHotAvailable ? '2× DAILY BONUS' : '2× DAILY CLAIMED'}
+                    </span>
+                  )}
 
                   {selectedRecord ? (
                     <span
