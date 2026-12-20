@@ -28,7 +28,7 @@ import {
 } from '../game/PaperEngine';
 import { POWERUP_CATALOG } from '../game/powerups';
 import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
-import { useCompactViewport, useTouchDevice } from '../hooks/useTouchDevice';
+import { useIsCompactMobile, useTouchDevice } from '../hooks/useTouchDevice';
 import { ArcadeActionMedallion } from './ArcadeActionMedallion';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 import { Minimap } from './Minimap';
@@ -111,17 +111,12 @@ export const GameHud: React.FC<GameHudProps> = ({
       : 100;
 
   const isTouchDevice = useTouchDevice();
-  const isCompactMobile = useCompactViewport(767, 500);
+  const isCompactMobile = useIsCompactMobile();
 
   const visibleLeaderboard = useMemo(() => {
     const rows = hud.leaderboard.map((row, idx) => ({ row, rank: idx + 1 }));
     if (!isCompactMobile || rows.length <= 3) return rows;
-    const top3 = rows.slice(0, 3);
-    const playerEntry = rows.find((item) => item.row.isPlayer);
-    if (playerEntry && playerEntry.rank > 3) {
-      return [...top3, playerEntry];
-    }
-    return top3;
+    return rows.slice(0, 3);
   }, [hud.leaderboard, isCompactMobile]);
 
   const [dashKeyPressed, setDashKeyPressed] = useState(false);
@@ -184,25 +179,25 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div
           className={`flex flex-col ${
             isCompactMobile
-              ? 'gap-1.5 max-w-[205px]'
+              ? 'gap-1 max-w-[195px]'
               : 'gap-2 max-w-[245px] sm:max-w-[275px]'
           }`}
         >
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             <div
-              className={`hud-glass rounded-2xl flex items-center gap-2 flex-1 ${
-                isCompactMobile ? 'px-2.5 py-1.5 min-w-[132px]' : 'px-3 py-2 min-w-[152px] gap-2.5'
+              className={`hud-glass rounded-2xl flex items-center flex-1 ${
+                isCompactMobile ? 'px-2 py-1 gap-1.5 min-w-[116px]' : 'px-3 py-2 gap-2.5 min-w-[152px]'
               }`}
             >
               <span
-                className="w-3.5 h-3.5 rounded-md shadow-xs ring-1 ring-white/25 shrink-0"
+                className={`${isCompactMobile ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} rounded-md shadow-xs ring-1 ring-white/25 shrink-0`}
                 style={{ backgroundColor: playerColor }}
               />
               <div className="flex-1 min-w-0">
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-baseline justify-between gap-1.5">
                   <span
                     className={`font-display font-bold text-white font-tabular leading-none ${
-                      isCompactMobile ? 'text-base' : 'text-lg sm:text-xl'
+                      isCompactMobile ? 'text-sm' : 'text-lg sm:text-xl'
                     }`}
                   >
                     {hud.playerPercent.toFixed(1)}%
@@ -240,23 +235,29 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* Kills + Coin Counter Badge */}
             <div className="flex flex-col gap-1">
-              <div className="hud-glass rounded-xl px-2.5 py-1 flex items-center gap-1.5 text-amber-300 font-extrabold text-xs font-tabular">
-                <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <div
+                className={`hud-glass rounded-xl flex items-center gap-1 text-amber-300 font-extrabold font-tabular ${
+                  isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
+                }`}
+              >
+                <Coins className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} />
                 <span>{totalCoins}</span>
                 {hud.coinsEarnedRun > 0 && (
-                  <span className="text-[10px] text-emerald-300">+{hud.coinsEarnedRun}</span>
+                  <span className="text-[9px] sm:text-[10px] text-emerald-300">+{hud.coinsEarnedRun}</span>
                 )}
               </div>
               <div
                 key={hud.roundKills > 0 ? `kill-${hud.roundKills}` : 'kill-0'}
                 aria-label={`Round kills: ${hud.roundKills}`}
-                className={`hud-glass rounded-xl px-2.5 py-1 flex items-center justify-between gap-1.5 font-extrabold text-xs font-tabular pointer-events-none ${
+                className={`hud-glass rounded-xl flex items-center justify-between gap-1 font-extrabold font-tabular pointer-events-none ${
+                  isCompactMobile ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 gap-1.5 text-xs'
+                } ${
                   hud.roundKills > 0
                     ? 'text-white ring-1 ring-rose-400/50 animate-kill-pop'
                     : 'text-slate-200'
                 }`}
               >
-                <Skull className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <Skull className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} />
                 <span>x{hud.roundKills}</span>
               </div>
             </div>
@@ -492,43 +493,47 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
 
         {/* Top-right: Settings & Sound Mute icon buttons above compact Leaderboard */}
-        <div className="flex flex-col items-end gap-1.5 sm:gap-2">
+        <div className="flex flex-col items-end gap-1 sm:gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              className="hud-glass h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+              className={`hud-glass rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer ${
+                isCompactMobile ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
             >
               {muted ? (
-                <VolumeX className="w-4 h-4 text-rose-400" />
+                <VolumeX className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-rose-400`} />
               ) : (
-                <Volume2 className="w-4 h-4 text-amber-300" />
+                <Volume2 className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-amber-300`} />
               )}
             </button>
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label="Open settings"
-              className="hud-glass h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+              className={`hud-glass rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer ${
+                isCompactMobile ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
             >
-              <Settings className="w-4 h-4 text-slate-100" />
+              <Settings className={`${isCompactMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-slate-100`} />
             </button>
           </div>
 
           <div
             className={`hud-glass rounded-2xl ${
-              isCompactMobile ? 'p-1.5 w-[150px]' : 'p-2 w-[170px] sm:w-[214px]'
+              isCompactMobile ? 'p-1.5 w-[136px]' : 'p-2 w-[170px] sm:w-[214px]'
             }`}
           >
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-0.5 sm:gap-1">
               {visibleLeaderboard.map(({ row, rank }) => {
                 const barPct = Math.min(100, Math.max(8, row.percent * 3.2));
                 return (
                   <div
                     key={row.id}
-                    className={`relative overflow-hidden rounded-xl flex items-center justify-between gap-1.5 ${
-                      isCompactMobile ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs gap-2'
+                    className={`relative overflow-hidden rounded-lg sm:rounded-xl flex items-center justify-between gap-1 ${
+                      isCompactMobile ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs gap-2'
                     } ${
                       row.isPlayer
                         ? 'ring-1 ring-amber-400/80 bg-white/10 font-extrabold'
@@ -536,7 +541,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     }`}
                   >
                     <div
-                      className="absolute inset-y-0 left-0 opacity-30 rounded-xl transition-all duration-150"
+                      className="absolute inset-y-0 left-0 opacity-30 rounded-lg sm:rounded-xl transition-all duration-150"
                       style={{
                         width: `${barPct}%`,
                         backgroundColor: row.color,
@@ -544,19 +549,19 @@ export const GameHud: React.FC<GameHudProps> = ({
                     />
                     <div className="relative flex items-center gap-1 sm:gap-1.5 min-w-0">
                       {rank === 1 ? (
-                        <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                        <Crown className={`${isCompactMobile ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 fill-amber-400 shrink-0`} />
                       ) : (
-                        <span className="w-3.5 text-center text-[10px] text-slate-400 font-tabular shrink-0">
+                        <span className="w-3 text-center text-[9px] sm:text-[10px] text-slate-400 font-tabular shrink-0">
                           {rank}
                         </span>
                       )}
                       <span
-                        className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-white/30"
+                        className={`${isCompactMobile ? 'w-2 h-2' : 'w-2.5 h-2.5'} rounded-sm shrink-0 ring-1 ring-white/30`}
                         style={{ backgroundColor: row.color }}
                       />
                       <span className="truncate text-white">{row.name}</span>
                     </div>
-                    <span className="relative font-tabular text-[11px] text-amber-200 shrink-0">
+                    <span className={`relative font-tabular text-amber-200 shrink-0 ${isCompactMobile ? 'text-[10px]' : 'text-[11px]'}`}>
                       {row.percent.toFixed(1)}%
                     </span>
                   </div>
@@ -575,10 +580,10 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Bottom Action Medallions: Centered on desktop with keycaps, bottom-right thumb arc on touch */}
         <div
-          className={`pointer-events-auto flex items-end gap-3.5 ${
+          className={`pointer-events-auto flex items-end ${
             isTouchDevice
-              ? 'justify-end pb-0.5 pr-0.5'
-              : 'sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:bottom-1 justify-end pb-2'
+              ? `${isCompactMobile ? 'gap-2' : 'gap-3.5'} justify-end pb-0.5 pr-0.5`
+              : 'gap-4 sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:bottom-1 justify-end pb-2'
           }`}
         >
           <div className={isTouchDevice && hasHeroAbility ? '-translate-y-2.5' : ''}>

@@ -3,6 +3,7 @@ import { ArrowRight, Coins, Film, Home, RotateCcw, Sparkles, Star, Trophy } from
 import type { NextUnlockSummary, RevealAdvanceResult } from '../game/characterReveal';
 import type { LevelConfig } from '../game/levelGenerator';
 import type { CountryLevelDef } from '../game/worldConquest';
+import { useIsCompactMobile } from '../hooks/useTouchDevice';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 
 export interface MatchSummaryData {
@@ -50,6 +51,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
 }) => {
   const [adBusy, setAdBusy] = useState(false);
   const isClear = summary.outcome === 'clear';
+  const isCompactMobile = useIsCompactMobile();
 
   // Animated earned coin counter (~600ms ease-out count-up on victory)
   const [animatedCoins, setAnimatedCoins] = useState<number>(() =>
@@ -152,12 +154,24 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
     : 'TRY AGAIN';
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="arcade-card w-full max-w-md rounded-3xl p-5 sm:p-6 text-center">
+    <div
+      className={`fixed inset-0 z-30 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs ${
+        isCompactMobile ? 'p-2' : 'p-4'
+      }`}
+    >
+      <div
+        className={`arcade-card w-full text-center overflow-y-auto ${
+          isCompactMobile
+            ? 'max-w-lg max-h-[calc(100dvh-16px)] rounded-2xl p-3'
+            : 'max-w-md rounded-3xl p-5 sm:p-6'
+        }`}
+      >
         {/* Top Outcome Pill */}
-        <div className="flex items-center justify-center gap-2 mb-2">
+        <div className={`flex items-center justify-center gap-2 ${isCompactMobile ? 'mb-1' : 'mb-2'}`}>
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-2 text-xs font-extrabold uppercase tracking-wider ${
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 font-extrabold uppercase tracking-wider ${
+              isCompactMobile ? 'px-2.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'
+            } ${
               isClear
                 ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
                 : 'bg-rose-100 border-rose-300 text-rose-700'
@@ -169,11 +183,15 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
         </div>
 
         {/* Country Title & Stars */}
-        <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#0F172A] leading-tight">
+        <h2
+          className={`font-display font-bold text-[#0F172A] leading-tight ${
+            isCompactMobile ? 'text-xl' : 'text-3xl sm:text-4xl'
+          }`}
+        >
           {summary.level.countryFlag ? `${summary.level.countryFlag} ` : ''}
           {summary.level.title}
         </h2>
-        <p className="text-xs font-bold text-slate-500 mt-0.5">
+        <p className={`font-bold text-slate-500 mt-0.5 ${isCompactMobile ? 'text-[11px]' : 'text-xs'}`}>
           {isClear
             ? `Lv.${summary.level.levelNumber} • ${summary.level.biomeName} • Goal ${summary.level.targetCapturePercent}%`
             : summary.reason || `Lv.${summary.level.levelNumber} • ${summary.level.biomeName}`}
@@ -181,10 +199,14 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
 
         {/* Victory: Conquered Country Silhouette + Dropping Waving Flag + Stars */}
         {isClear && countrySvg && (
-          <div className="my-3 flex items-center justify-center gap-4 bg-gradient-to-b from-sky-50 to-sky-100/80 border-2 border-slate-200 rounded-2xl py-2.5 px-4">
+          <div
+            className={`flex items-center justify-center gap-3 bg-gradient-to-b from-sky-50 to-sky-100/80 border-2 border-slate-200 rounded-2xl ${
+              isCompactMobile ? 'my-2 py-1.5 px-3' : 'my-3 gap-4 py-2.5 px-4'
+            }`}
+          >
             <svg
               viewBox={countrySvg.viewBox}
-              className="w-24 h-16 overflow-visible shrink-0"
+              className={`${isCompactMobile ? 'w-16 h-11' : 'w-24 h-16'} overflow-visible shrink-0`}
               aria-hidden="true"
             >
               <path
@@ -243,12 +265,16 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
 
         {/* Animated Next Hero Unlock Progress Bar */}
         {isClear && heroForBar && (
-          <div className="mb-3.5 rounded-2xl bg-slate-900 border-2 border-slate-800 text-white p-3 flex items-center gap-3 text-left shadow-sm">
+          <div
+            className={`rounded-2xl bg-slate-900 border-2 border-slate-800 text-white flex items-center gap-2.5 text-left shadow-sm ${
+              isCompactMobile ? 'mb-2 p-2' : 'mb-3.5 p-3 gap-3'
+            }`}
+          >
             <CharacterSilhouettePreview
               character={heroForBar}
               revealPercent={barPct}
               owned={Boolean(revealProgress?.newlyUnlocked) || barPct >= 100}
-              sizeClass="w-11 h-11"
+              sizeClass={isCompactMobile ? 'w-8 h-8' : 'w-11 h-11'}
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
@@ -286,53 +312,59 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
         )}
 
         {/* Crisp Light Stat Grid */}
-        <div className="grid grid-cols-2 gap-2.5 mb-4">
-          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+        <div
+          className={`grid ${
+            isCompactMobile ? 'grid-cols-4 gap-1.5 mb-2.5' : 'grid-cols-2 gap-2.5 mb-4'
+          }`}
+        >
+          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+            <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Territory
             </div>
-            <div className="font-display text-xl font-bold text-slate-900 font-tabular">
+            <div className={`font-display font-bold text-slate-900 font-tabular ${isCompactMobile ? 'text-sm' : 'text-xl'}`}>
               {summary.scorePercent.toFixed(1)}%
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              {summary.isNewBest ? 'New Best!' : 'Best Score'}
+          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+            <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              {summary.isNewBest ? 'New Best!' : 'Best'}
             </div>
             <div
-              className="font-display text-xl font-bold font-tabular"
+              className={`font-display font-bold font-tabular ${isCompactMobile ? 'text-sm' : 'text-xl'}`}
               style={{ color: summary.isNewBest ? '#16A34A' : accentColor }}
             >
               {summary.bestScorePercent.toFixed(1)}%
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+            <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Time
             </div>
-            <div className="font-display text-lg font-bold text-slate-800 font-tabular">
+            <div className={`font-display font-bold text-slate-800 font-tabular ${isCompactMobile ? 'text-sm' : 'text-lg'}`}>
               {formatMmSs(summary.timePlayedSeconds)}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Eliminations
+          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+            <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Kills
             </div>
-            <div className="font-display text-lg font-bold text-slate-800 font-tabular">
+            <div className={`font-display font-bold text-slate-800 font-tabular ${isCompactMobile ? 'text-sm' : 'text-lg'}`}>
               {summary.killsCount}
             </div>
           </div>
         </div>
 
         {/* Primary 1-Tap Action + Secondary Buttons */}
-        <div className="flex flex-col gap-2.5">
+        <div className={`flex flex-col ${isCompactMobile ? 'gap-1.5' : 'gap-2.5'}`}>
           <button
             type="button"
             onClick={onContinue}
-            className="arcade-btn-primary w-full py-3.5 px-5 rounded-2xl font-display font-bold text-lg tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+            className={`arcade-btn-primary w-full rounded-2xl font-display font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer ${
+              isCompactMobile ? 'py-2 px-4 text-sm' : 'py-3.5 px-5 text-lg'
+            }`}
           >
             {!isClear && <RotateCcw className="w-5 h-5" />}
             <span className="truncate">{primaryCtaLabel}</span>

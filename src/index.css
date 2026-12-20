@@ -197,13 +197,13 @@
 }
 
 .hud-safe-frame {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
 }
 
-@media (min-width: 640px) and (min-height: 501px) {
+@media (min-width: 769px) and (min-height: 521px) {
   .hud-safe-frame {
     padding-top: max(1.25rem, env(safe-area-inset-top));
     padding-right: max(1.25rem, env(safe-area-inset-right));
@@ -217,15 +217,29 @@
   height: 8rem;
 }
 
-@media (max-width: 767px), (max-height: 500px) {
+@media (max-width: 768px), (max-height: 520px) {
   .minimap-canvas {
-    width: 5rem;
-    height: 5rem;
+    width: 68px;
+    height: 68px;
   }
 
   .arcade-medallion {
-    width: 60px;
-    height: 60px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .arcade-medallion-emblem {
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  .arcade-medallion-label {
+    font-size: 7px !important;
+    bottom: 4px !important;
+  }
+
+  .arcade-medallion-countdown {
+    font-size: 13px !important;
   }
 }
 
@@ -243,15 +257,14 @@
 
 @media (max-width: 768px), (max-height: 560px) {
   .world-conquest-backdrop {
-    padding: 0;
+    padding: 0.5rem;
   }
 
   .world-conquest-modal {
     max-width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    border-width: 0;
+    height: calc(100dvh - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: 1rem;
     padding-top: env(safe-area-inset-top);
     padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);

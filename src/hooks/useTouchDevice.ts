@@ -52,9 +52,9 @@ export function useTouchDevice(): boolean {
 }
 
 /**
- * Returns true for narrow viewports (phones) or short landscape viewports (landscape phones).
+ * Returns true for narrow viewports (phones) or short landscape viewports (landscape phones < 520px tall).
  */
-export function useCompactViewport(maxWidth = 767, maxHeight = 500): boolean {
+export function useCompactViewport(maxWidth = 767, maxHeight = 519): boolean {
   const [compact, setCompact] = useState<boolean>(
     () =>
       typeof window !== 'undefined' &&
@@ -70,4 +70,8 @@ export function useCompactViewport(maxWidth = 767, maxHeight = 500): boolean {
   }, [maxWidth, maxHeight]);
 
   return compact;
+}
+
+export function useIsCompactMobile(): boolean {
+  return useCompactViewport(767, 519);
 }

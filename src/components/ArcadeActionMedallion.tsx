@@ -79,7 +79,7 @@ const THEME: Record<
 const DashEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
   <svg
     viewBox="0 0 36 36"
-    className={`w-8 h-8 transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
+    className={`w-8 h-8 arcade-medallion-emblem transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
     aria-hidden="true"
   >
     {/* Speed motion lines */}
@@ -111,7 +111,7 @@ const DashEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
 const ShockEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
   <svg
     viewBox="0 0 36 36"
-    className={`w-8 h-8 transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
+    className={`w-8 h-8 arcade-medallion-emblem transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
     aria-hidden="true"
   >
     {/* Outer crackling spark arcs */}
@@ -142,7 +142,7 @@ const ShockEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
 const VeilIceShieldEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
   <svg
     viewBox="0 0 36 36"
-    className={`w-8 h-8 transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
+    className={`w-8 h-8 arcade-medallion-emblem transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
     aria-hidden="true"
   >
     {/* Shield Silhouette */}
@@ -180,7 +180,7 @@ const VeilIceShieldEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
 const SandstormEmblem: React.FC<{ dim: boolean }> = ({ dim }) => (
   <svg
     viewBox="0 0 36 36"
-    className={`w-8 h-8 transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
+    className={`w-8 h-8 arcade-medallion-emblem transition-all duration-150 ${dim ? 'opacity-30 scale-95' : 'opacity-100 scale-100'}`}
     aria-hidden="true"
   >
     {/* Swirling desert storm funnel ribbons */}
@@ -353,7 +353,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
         {/* Bold centered countdown during recharge (or active timer readout) */}
         {recharging && (
           <span
-            className="font-tabular pointer-events-none absolute inset-0 flex items-center justify-center pb-1.5 text-[17px] font-black tracking-tight text-white drop-shadow-[0_2px_6px_rgba(2,6,23,0.95)]"
+            className="arcade-medallion-countdown font-tabular pointer-events-none absolute inset-0 flex items-center justify-center pb-1.5 text-[17px] font-black tracking-tight text-white drop-shadow-[0_2px_6px_rgba(2,6,23,0.95)]"
           >
             {remainingSeconds.toFixed(1)}
           </span>
@@ -361,7 +361,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
 
         {/* Micro label nestled cleanly inside lower rim */}
         <span
-          className={`pointer-events-none absolute bottom-[5px] left-1/2 -translate-x-1/2 font-black uppercase drop-shadow-[0_1px_2px_rgba(2,6,23,0.9)] whitespace-nowrap ${
+          className={`arcade-medallion-label pointer-events-none absolute bottom-[5px] left-1/2 -translate-x-1/2 font-black uppercase drop-shadow-[0_1px_2px_rgba(2,6,23,0.9)] whitespace-nowrap ${
             label.length > 6 ? 'text-[7px] tracking-[0.04em]' : 'text-[8.5px] tracking-[0.12em]'
           }`}
           style={{

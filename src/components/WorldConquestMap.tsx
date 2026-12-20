@@ -441,7 +441,9 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                   key={vp.id}
                   type="button"
                   onClick={() => handleContinentSelect(vp.id)}
-                  className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
+                  className={`rounded-xl border-2 text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
+                    isCompactModal ? 'px-2.5 py-1' : 'px-3 py-1.5'
+                  } ${
                     active
                       ? 'bg-sky-500 text-white border-sky-600 shadow-[0_3px_0_#0369A1]'
                       : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-[0_3px_0_#CBD5E1]'
@@ -463,7 +465,9 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
           <button
             type="button"
             onClick={handleJumpToNextTarget}
-            className="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200/80 border-2 border-sky-300 text-sky-800 shadow-[0_3px_0_#7DD3FC] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer shrink-0"
+            className={`rounded-xl bg-sky-100 hover:bg-sky-200/80 border-2 border-sky-300 text-sky-800 shadow-[0_3px_0_#7DD3FC] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+              isCompactModal ? 'px-2.5 py-1' : 'px-3 py-1.5'
+            }`}
           >
             <Target className="w-3.5 h-3.5 text-sky-600" />
             <span>Next: {nextTargetCountry.name}</span>
@@ -744,7 +748,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
         {/* Clean Light-Arcade Bottom Target Bar (compact single-row on mobile) */}
         {previewOpen &&
           (isCompactModal ? (
-            <div className="px-3 py-2 bg-white border-t-2 border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-1.5 bg-white border-t-2 border-slate-200 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0 flex-1 flex items-center gap-2 overflow-hidden">
                 <span className="text-lg leading-none shrink-0" aria-hidden="true">
                   {selectedCountry.flag}
