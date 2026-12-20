@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { soundFx } from './audio/soundFx';
+import { resetGameProgress } from './game/resetGame';
 import { CharacterUnlockModal } from './components/CharacterUnlockModal';
 import { CosmeticsModal } from './components/CosmeticsModal';
 import { GameHud, type KillBannerItem } from './components/GameHud';
@@ -177,6 +178,8 @@ export function App() {
   const [hud, setHud] = useState<PaperHudSnapshot>(INITIAL_HUD);
   const [killBanners, setKillBanners] = useState<KillBannerItem[]>([]);
   const [capturePopups, setCapturePopups] = useState<CapturePopupSpawn[]>([]);
+  const [resetToastVisible, setResetToastVisible] = useState(false);
+  const resetToastTimerRef = useRef<number | null>(null);
   const bannerIdRef = useRef(1);
 
   const activeLevelForUnlock =
@@ -268,6 +271,45 @@ export function App() {
     },
     [updateInventory]
   );
+
+  const handleResetGame = useCallback(() => {
+    soundFx.unlock();
+    soundFx.playUiClick();
+
+    const { inventory: freshInventory, revealState: freshReveal, initialLevelNumber } =
+      resetGameProgress(inventory.settings);
+
+    setInventory(freshInventory);
+    setRevealState(freshReveal);
+    setSelectedLevelNumber(initialLevelNumber);
+    runBaselineBestRef.current = 0;
+    setMatchSummary(null);
+    setPendingUnlockReveal(null);
+    setUnlockModalData(null);
+    setKillBanners([]);
+    setCapturePopups([]);
+    setActiveModal('none');
+
+    engineRef.current.setLevel(initialLevelNumber);
+    engineRef.current.applyPlayerCosmetics(
+      freshInventory.equippedSkinId,
+      freshInventory.equippedMeshId,
+      freshInventory.equippedTrailId,
+      freshInventory.equippedTopperId,
+      getActivePlayerRenderRevealPercent(freshReveal)
+    );
+    engineRef.current.initMenuArena();
+    setHud(engineRef.current.getHudSnapshot());
+
+    if (resetToastTimerRef.current !== null) {
+      window.clearTimeout(resetToastTimerRef.current);
+    }
+    setResetToastVisible(true);
+    resetToastTimerRef.current = window.setTimeout(() => {
+      setResetToastVisible(false);
+      resetToastTimerRef.current = null;
+    }, 2600);
+  }, [inventory.settings]);
 
   const handleSelectLevel = useCallback((levelNumber: number) => {
     soundFx.unlock();
@@ -966,8 +1008,15 @@ export function App() {
           onToggleMute={handleToggleMute}
           settings={inventory.settings}
           onUpdateSettings={handleUpdateSettings}
+          onResetGame={handleResetGame}
           onClose={() => setActiveModal('none')}
         />
+      )}
+
+      {resetToastVisible && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-emerald-600 border-2 border-emerald-400 text-white text-xs sm:text-sm font-extrabold shadow-lg">
+          Game progress reset!
+        </div>
       )}
 
       {activeModal === 'guide' && <GuideModal onClose={() => setActiveModal('none')} />}

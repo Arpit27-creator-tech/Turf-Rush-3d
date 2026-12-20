@@ -1,5 +1,14 @@
-import React from 'react';
-import { Gauge, SlidersHorizontal, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Gauge,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import type { GameSettings, GraphicsQuality } from '../game/cosmetics';
 
@@ -8,6 +17,7 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   settings: GameSettings;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onResetGame: () => void;
   onClose: () => void;
 }
 
@@ -16,11 +26,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleMute,
   settings,
   onUpdateSettings,
+  onResetGame,
   onClose,
 }) => {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="paper-card w-full max-w-sm rounded-3xl p-5 sm:p-6">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-xs">
+      <div className="paper-card w-full max-w-sm max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl p-4 sm:p-6">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-sky-600" />
@@ -150,6 +163,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>Default (1.0x)</span>
               <span>Sharp (1.6x)</span>
             </div>
+          </div>
+
+          {/* Two-Step Reset Game Progress */}
+          <div className="pt-2 border-t-2 border-slate-200">
+            {!confirmingReset ? (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setConfirmingReset(true);
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border-2 border-rose-300 text-rose-700 shadow-[0_3px_0_#FDA4AF] active:translate-y-[2px] active:shadow-none font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                Reset Game
+              </button>
+            ) : (
+              <div className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-3 flex flex-col gap-2.5">
+                <div className="flex items-start gap-2 text-left">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <p className="text-xs font-bold text-rose-900 leading-snug">
+                    Wipe conquered countries, stars, coins, and hero unlocks? Audio settings &amp; Remove Ads stay saved.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setConfirmingReset(false);
+                    }}
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-700 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none font-extrabold text-xs uppercase tracking-wide cursor-pointer transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingReset(false);
+                      onResetGame();
+                    }}
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 border-2 border-rose-700 text-white shadow-[0_3px_0_#BE123C] active:translate-y-[2px] active:shadow-none font-extrabold text-xs uppercase tracking-wide cursor-pointer transition"
+                  >
+                    Confirm Wipe
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
