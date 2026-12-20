@@ -1,3 +1,9 @@
+import {
+  closestBoundaryPoint,
+  pointInPolygon,
+  signedDistanceToPolygon,
+  type ArenaPolygonData,
+} from './polygonGeometry.ts';
 import type { ArenaPowerUp, PowerUpType } from './powerups.ts';
 
 export type BotState = 'EXPAND' | 'RETREAT' | 'INTERCEPT' | 'POWERUP';
@@ -72,9 +78,9 @@ export function assignBotArchetype(botId: number): BotArchetypeId {
  */
 export const BOT_AI_TUNING = {
   // Look-ahead probe geometry (scaled dynamically with speed)
-  forwardLookDist: 12.5,
-  angledLookDist: 9.0,
-  wallMargin: 15.0,
+  forwardLookDist: 10.5,
+  angledLookDist: 7.5,
+  wallMargin: 10.5,
   wallAvoidWeight: 2.35,
   selfTrailClearance: 4.8,
   selfTrailAvoidWeight: 2.1,
@@ -156,6 +162,7 @@ export interface BotUpdateContext {
   readonly powerUps: readonly ArenaPowerUp[];
   readonly territoryCounts: Int32Array;
   readonly arenaRadius: number;
+  readonly arenaPolygon: ArenaPolygonData;
   readonly botMoveSpeed: number;
   readonly baseMoveSpeed: number;
   readonly levelNumber: number;
@@ -267,7 +274,7 @@ export function updateBotController(ctx: BotUpdateContext): void {
     players,
     powerUps,
     territoryCounts,
-    arenaRadius,
+    arenaPolygon,
     botMoveSpeed,
     baseMoveSpeed,
     levelNumber,
@@ -359,10 +366,12 @@ export function updateBotController(ctx: BotUpdateContext): void {
     const leadDist = otherSpeed * travelTime * BOT_AI_TUNING.targetLeadFactor * skillFactor;
     const leadX = other.x + Math.cos(other.angle) * leadDist;
     const leadZ = other.z + Math.sin(other.angle) * leadDist;
-    const leadRadius = Math.hypot(leadX, leadZ);
     const distToLead = Math.hypot(leadX - bot.x, leadZ - bot.z);
 
-    if (leadRadius < arenaRadius - 6 && distToLead <= interceptRange) {
+    if (
+      signedDistanceToPolygon(leadX, leadZ, arenaPolygon.vertices) < -6 &&
+      distToLead <= interceptRange
+    ) {
       const arrivalDiff = distToLead / Math.max(12, botMoveSpeed) - leadDist / Math.max(12, otherSpeed);
       const otherTerritory = territoryCounts[other.id] ?? 0;
       const safeToLead =
@@ -551,14 +560,24 @@ export function updateBotController(ctx: BotUpdateContext): void {
 
   const selfClearSq = BOT_AI_TUNING.selfTrailClearance * BOT_AI_TUNING.selfTrailClearance;
   const enemyClearSq = BOT_AI_TUNING.enemyTrailClearance * BOT_AI_TUNING.enemyTrailClearance;
-  const wallLimit = arenaRadius - BOT_AI_TUNING.wallMargin;
+  const wallMargin = BOT_AI_TUNING.wallMargin;
+  const polyVerts = arenaPolygon.vertices;
 
-  // Immediate wall proximity check at current bot position
-  const curRadius = Math.hypot(bot.x, bot.z);
-  if (curRadius > wallLimit && curRadius > 0.01) {
-    const u = clamp((curRadius - wallLimit) / BOT_AI_TUNING.wallMargin, 0, 1.5);
-    const inX = -bot.x / curRadius;
-    const inZ = -bot.z / curRadius;
+  // Immediate polygon coastline proximity check at current bot position
+  const curInside = pointInPolygon(bot.x, bot.z, polyVerts);
+  const curBoundary = closestBoundaryPoint(bot.x, bot.z, polyVerts);
+  const curWallDist = curInside ? curBoundary.dist : -curBoundary.dist;
+  if (curWallDist < wallMargin) {
+    const u = clamp((wallMargin - curWallDist) / wallMargin, 0, 1.5);
+    let inX = -curBoundary.outX;
+    let inZ = -curBoundary.outZ;
+    if (curInside && curBoundary.dist > 1e-4) {
+      inX = (bot.x - curBoundary.cx) / curBoundary.dist;
+      inZ = (bot.z - curBoundary.cz) / curBoundary.dist;
+    } else if (!curInside && curBoundary.dist > 1e-4) {
+      inX = (curBoundary.cx - bot.x) / curBoundary.dist;
+      inZ = (curBoundary.cz - bot.z) / curBoundary.dist;
+    }
     const ccwX = -inZ;
     const ccwZ = inX;
     let sign = fwdX * ccwX + fwdZ * ccwZ >= 0 ? 1 : -1;
@@ -585,12 +604,21 @@ export function updateBotController(ctx: BotUpdateContext): void {
     const px = bot.x + rayDirX * rayDist;
     const pz = bot.z + rayDirZ * rayDist;
 
-    // 5a. Boundary proximity at probe point
-    const pRadius = Math.hypot(px, pz);
-    if (pRadius > wallLimit && pRadius > 0.01) {
-      const urgency = clamp((pRadius - wallLimit) / BOT_AI_TUNING.wallMargin, 0, 1.6);
-      const inX = -px / pRadius;
-      const inZ = -pz / pRadius;
+    // 5a. Polygon boundary proximity at probe point
+    const pInside = pointInPolygon(px, pz, polyVerts);
+    const pBoundary = closestBoundaryPoint(px, pz, polyVerts);
+    const pWallDist = pInside ? pBoundary.dist : -pBoundary.dist;
+    if (pWallDist < wallMargin) {
+      const urgency = clamp((wallMargin - pWallDist) / wallMargin, 0, 1.6);
+      let inX = -pBoundary.outX;
+      let inZ = -pBoundary.outZ;
+      if (pInside && pBoundary.dist > 1e-4) {
+        inX = (px - pBoundary.cx) / pBoundary.dist;
+        inZ = (pz - pBoundary.cz) / pBoundary.dist;
+      } else if (!pInside && pBoundary.dist > 1e-4) {
+        inX = (pBoundary.cx - px) / pBoundary.dist;
+        inZ = (pBoundary.cz - pz) / pBoundary.dist;
+      }
       const ccwX = -inZ;
       const ccwZ = inX;
       let sign = fwdX * ccwX + fwdZ * ccwZ >= 0 ? 1 : -1;

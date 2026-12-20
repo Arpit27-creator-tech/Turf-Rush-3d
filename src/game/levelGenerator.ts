@@ -1,9 +1,21 @@
 import { getBiomeById, type BiomeConfig, type BiomeId } from './biomes.ts';
+import { COUNTRY_RAW_POLYGONS } from './countryArenaShapes.ts';
+import {
+  buildCirclePolygon,
+  buildNormalizedArenaPolygon,
+  type ArenaPolygonData,
+} from './polygonGeometry.ts';
+import {
+  getCountryByLevelNumber,
+  WORLD_ARENA_UNIT_SCALE,
+  type DifficultyTier,
+} from './worldConquest.ts';
 
 export interface LevelTheme {
   biomeName: string;
   floorColor: string;
   rimColor: string;
+  cliffColor: string;
   borderColor: string;
   backgroundColor: string;
   fogColor: string;
@@ -35,8 +47,14 @@ export interface LevelConfig {
   biomeName: string;
   biome: BiomeConfig;
   title: string;
+  countryId?: string;
+  countryFlag?: string;
+  difficulty?: DifficultyTier;
+  bonusPercent?: number;
   targetCapturePercent: number;
+  arenaScale: number;
   arenaRadius: number;
+  arenaPolygon: ArenaPolygonData;
   botCount: number;
   botSpeedMultiplier: number;
   playerSpeedMultiplier: number;
@@ -102,16 +120,24 @@ export function seededRandom(seed: number): () => number {
  * - Levels 11–20: Frost / Ice (`'ice'`)
  * - Levels 21+: Cycles Desert -> Volcanic -> Cyber -> Grass -> Frost every 10 levels.
  */
+const LEVEL_CONFIG_CACHE = new Map<number, LevelConfig>();
+
 export function getLevelConfig(levelNumber: number): LevelConfig {
   const lvl = Math.max(1, Math.floor(levelNumber));
+  const cached = LEVEL_CONFIG_CACHE.get(lvl);
+  if (cached) return cached;
+
   const rand = seededRandom(lvl * 7919 + 104729);
+  const country = getCountryByLevelNumber(lvl);
 
   const chapterIndex = Math.floor((lvl - 1) / LEVELS_PER_CHAPTER);
   const stageInChapter = ((lvl - 1) % LEVELS_PER_CHAPTER) + 1;
 
   let biomeId: BiomeId;
   let repeatCycle = 0;
-  if (lvl <= 10) {
+  if (country) {
+    biomeId = country.biomeId;
+  } else if (lvl <= 10) {
     biomeId = 'grass';
   } else if (lvl <= 20) {
     biomeId = 'ice';
@@ -123,13 +149,14 @@ export function getLevelConfig(levelNumber: number): LevelConfig {
   }
   const biome = getBiomeById(biomeId);
 
-  // Keep Levels 1–20 lighting pure to their base biome; subtle warmth shift on later repeat cycles
-  const repeatWarmShift = lvl > 20 && repeatCycle % 2 === 1;
+  // Keep Levels 1–20 & Country levels pure to their base biome lighting
+  const repeatWarmShift = !country && lvl > 20 && repeatCycle % 2 === 1;
 
   const theme: LevelTheme = {
     biomeName: biome.name,
     floorColor: biome.floorBaseColor,
     rimColor: biome.rimColor,
+    cliffColor: biome.cliffColor,
     borderColor: biome.borderColor,
     backgroundColor: biome.backgroundColor,
     fogColor: biome.fogColor,
@@ -140,7 +167,7 @@ export function getLevelConfig(levelNumber: number): LevelConfig {
   };
 
   let modifier = LEVEL_MODIFIERS[0];
-  if (lvl > 1) {
+  if (!country && lvl > 1) {
     const roll = rand();
     if (roll < 0.34) modifier = LEVEL_MODIFIERS[0];
     else if (roll < 0.52) modifier = LEVEL_MODIFIERS[1];
@@ -149,21 +176,29 @@ export function getLevelConfig(levelNumber: number): LevelConfig {
     else modifier = LEVEL_MODIFIERS[4];
   }
 
-  const baseCurve = 12 + 30 * (1 - Math.exp(-(lvl - 1) / 40));
-  const jitterPct = (rand() - 0.5) * 2.5;
+  const baseCurve = 14 + 14 * (1 - Math.exp(-(lvl - 1) / 40));
+  const jitterPct = (rand() - 0.5) * 2.0;
   const modTargetBonus = modifier.id === 'high_target' ? 4 : 0;
-  const targetCapturePercent = Math.min(
-    45,
-    Math.max(12, Math.round(baseCurve + jitterPct + modTargetBonus))
-  );
+  const targetCapturePercent = country
+    ? country.goalPercent
+    : Math.min(28, Math.max(12, Math.round(baseCurve + jitterPct + modTargetBonus)));
 
-  const baseRadius = 220 + Math.min(118, Math.floor((lvl - 1) * 1.45));
-  const radiusJitter = Math.round((rand() - 0.5) * 10);
-  const arenaRadius = Math.max(215, Math.min(345, baseRadius + radiusJitter));
+  const arenaScale = country
+    ? country.arenaScale
+    : Math.round(Math.min(42, 22 + Math.log1p(lvl - 50) * 5.2));
+  const arenaRadius = Math.round(arenaScale * WORLD_ARENA_UNIT_SCALE);
+  const rawCountryPoly = country ? COUNTRY_RAW_POLYGONS[country.isoNumeric] : undefined;
+  const arenaPolygon = rawCountryPoly
+    ? buildNormalizedArenaPolygon(rawCountryPoly, arenaRadius)
+    : buildCirclePolygon(arenaRadius, 48);
 
-  const botCount = Math.min(22, 15 + Math.floor((lvl - 1) / 5));
+  const botCount = country
+    ? country.botCount
+    : Math.min(10, 6 + Math.floor((lvl - 50) / 10));
 
-  let botSpeedMultiplier = Math.min(1.22, 0.9 + (1 - Math.exp(-(lvl - 1) / 32)) * 0.3);
+  let botSpeedMultiplier = country
+    ? country.botSpeed
+    : Math.min(1.22, 0.9 + (1 - Math.exp(-(lvl - 1) / 32)) * 0.3);
   let playerSpeedMultiplier = 1.0;
 
   if (modifier.id === 'fast_bots') {
@@ -184,16 +219,22 @@ export function getLevelConfig(levelNumber: number): LevelConfig {
     baseReward * (modifier.id === 'high_target' ? 1.35 : modifier.id === 'rich_coins' ? 1.25 : 1.0)
   );
 
-  return {
+  const config: LevelConfig = {
     levelNumber: lvl,
     chapterIndex,
     stageInChapter,
     biomeId: biome.id,
     biomeName: biome.name,
     biome,
-    title: `${biome.name} • ${lvl}`,
+    title: country ? country.name : `${biome.name} • ${lvl}`,
+    countryId: country?.id,
+    countryFlag: country?.flag,
+    difficulty: country?.difficulty,
+    bonusPercent: country?.bonusPercent ?? targetCapturePercent + 10,
     targetCapturePercent,
+    arenaScale,
     arenaRadius,
+    arenaPolygon,
     botCount,
     botSpeedMultiplier: Number(botSpeedMultiplier.toFixed(3)),
     playerSpeedMultiplier,
@@ -203,4 +244,6 @@ export function getLevelConfig(levelNumber: number): LevelConfig {
     modifier,
     theme,
   };
+  LEVEL_CONFIG_CACHE.set(lvl, config);
+  return config;
 }

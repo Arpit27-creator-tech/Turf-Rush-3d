@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
+import { soundFx } from '../audio/soundFx';
 import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
 import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
 
@@ -113,8 +114,9 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       if (e.code === 'Space' && engine.phase === 'playing') {
         e.preventDefault();
         soundEngine.unlock();
+        soundFx.unlock();
         if (engine.triggerPlayerDash()) {
-          soundEngine.playPowerUp('speed');
+          soundFx.playDashWhoosh();
           onHudUpdateRef.current(engine.getHudSnapshot());
         }
         return;
@@ -122,6 +124,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       if ((key === 'e' || e.code === 'KeyE') && !e.repeat && engine.phase === 'playing') {
         e.preventDefault();
         soundEngine.unlock();
+        soundFx.unlock();
         const triggered = engine.triggerPlayerAbility();
         if (triggered === 'thunder_shock') {
           soundEngine.playThunderShock();
@@ -131,6 +134,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
           onHudUpdateRef.current(engine.getHudSnapshot());
         } else if (triggered === 'sandstorm') {
           soundEngine.playSandstorm();
+          soundFx.playDashWhoosh(0.28);
           onHudUpdateRef.current(engine.getHudSnapshot());
         }
         return;
@@ -265,35 +269,35 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-0 cursor-crosshair"
+      className="fixed inset-0 z-0 cursor-crosshair touch-none select-none overscroll-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endPointer}
       onPointerCancel={endPointer}
     >
-      <div ref={containerRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full touch-none select-none" />
 
-      {joystick.active && (
+      <div
+        className={`fixed z-25 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-500/35 bg-white/45 backdrop-blur-xs shadow-lg transition-all duration-150 ${
+          joystick.active ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
+        }`}
+        style={{
+          left: joystick.originX,
+          top: joystick.originY,
+          width: JOY_RADIUS * 2,
+          height: JOY_RADIUS * 2,
+        }}
+      >
         <div
-          className="fixed z-25 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-500/35 bg-white/45 backdrop-blur-xs shadow-lg"
+          className="absolute rounded-full bg-slate-800/75 shadow-md -translate-x-1/2 -translate-y-1/2"
           style={{
-            left: joystick.originX,
-            top: joystick.originY,
-            width: JOY_RADIUS * 2,
-            height: JOY_RADIUS * 2,
+            left: joystick.knobX - joystick.originX + JOY_RADIUS,
+            top: joystick.knobY - joystick.originY + JOY_RADIUS,
+            width: 34,
+            height: 34,
           }}
-        >
-          <div
-            className="absolute rounded-full bg-slate-800/75 shadow-md -translate-x-1/2 -translate-y-1/2"
-            style={{
-              left: joystick.knobX - joystick.originX + JOY_RADIUS,
-              top: joystick.knobY - joystick.originY + JOY_RADIUS,
-              width: 34,
-              height: 34,
-            }}
-          />
-        </div>
-      )}
+        />
+      </div>
     </div>
   );
 };

@@ -6,6 +6,7 @@ export interface BiomeConfig {
   badgeColor: string;
   floorBaseColor: string;
   rimColor: string;
+  cliffColor: string;
   borderColor: string;
   backgroundColor: string;
   fogColor: string;
@@ -22,6 +23,7 @@ export const BIOMES: readonly BiomeConfig[] = [
     badgeColor: '#22c55e',
     floorBaseColor: '#4bbd46',
     rimColor: '#15803d',
+    cliffColor: '#6b4f35',
     borderColor: '#4ade80',
     backgroundColor: '#a7e8d8',
     fogColor: '#a7e8d8',
@@ -36,6 +38,7 @@ export const BIOMES: readonly BiomeConfig[] = [
     badgeColor: '#d97706',
     floorBaseColor: '#f59e0b',
     rimColor: '#c28340',
+    cliffColor: '#9a5b25',
     borderColor: '#fbbf24',
     backgroundColor: '#f8d59a',
     fogColor: '#f8d59a',
@@ -50,6 +53,7 @@ export const BIOMES: readonly BiomeConfig[] = [
     badgeColor: '#0284c7',
     floorBaseColor: '#9adbf9',
     rimColor: '#0369a1',
+    cliffColor: '#164e63',
     borderColor: '#38bdf8',
     backgroundColor: '#a6d8f7',
     fogColor: '#a6d8f7',
@@ -64,6 +68,7 @@ export const BIOMES: readonly BiomeConfig[] = [
     badgeColor: '#ea580c',
     floorBaseColor: '#252129',
     rimColor: '#9a3412',
+    cliffColor: '#1c1917',
     borderColor: '#f97316',
     backgroundColor: '#17131c',
     fogColor: '#17131c',
@@ -78,6 +83,7 @@ export const BIOMES: readonly BiomeConfig[] = [
     badgeColor: '#06b6d4',
     floorBaseColor: '#10182b',
     rimColor: '#0e7490',
+    cliffColor: '#0b1120',
     borderColor: '#22d3ee',
     backgroundColor: '#090e1c',
     fogColor: '#090e1c',

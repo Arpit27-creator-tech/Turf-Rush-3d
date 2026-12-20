@@ -7,12 +7,12 @@ interface MinimapProps {
 }
 
 const MAP_SIZE = 128;
-const MAP_PAD = 2;
-const MAP_INNER = MAP_SIZE - MAP_PAD * 2;
+const MAP_PAD = 6;
+const MAP_RADAR_RADIUS = MAP_SIZE / 2 - MAP_PAD;
 const MINIMAP_GRID_RES = 192; // Unblurred integer ownerId grid downsampled cleanly per territory version
 
-function worldToMinimapCoord(worldCoord: number, arenaRadius: number): number {
-  return ((worldCoord + arenaRadius) / (arenaRadius * 2)) * MAP_INNER + MAP_PAD;
+function worldToMinimapCoord(worldCoord: number, minimapHalfExtent: number): number {
+  return (worldCoord / minimapHalfExtent) * MAP_RADAR_RADIUS + MAP_SIZE / 2;
 }
 
 function drawMinimapCrown(
@@ -121,7 +121,9 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
 
       const engine = engineRef.current;
       const r = MAP_SIZE / 2;
-      const arenaR = engine.arenaRadius;
+      const arenaPoly = engine.arenaPolygon;
+      const gridHalfExtent = arenaPoly.gridHalfExtent;
+      const minimapHalfExtent = Math.max(gridHalfExtent, arenaPoly.maxRadius * 1.1);
 
       // Dirty-flag integer ownerId fill (zero blur or RGB bleeding)
       if (lastTerritoryVersion !== engine.territoryVersion) {
@@ -183,21 +185,60 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
 
       ctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
 
-      // Circular clip
+      // Outer circular HUD radar backdrop
       ctx.save();
       ctx.beginPath();
-      ctx.arc(r, r, r - MAP_PAD, 0, Math.PI * 2);
+      ctx.arc(r, r, r - 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b1220';
+      ctx.fill();
+      ctx.clip();
+
+      // Subtle radar crosshairs inside circular backdrop
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(r, 4);
+      ctx.lineTo(r, MAP_SIZE - 4);
+      ctx.moveTo(4, r);
+      ctx.lineTo(MAP_SIZE - 4, r);
+      ctx.stroke();
+
+      // Build country polygon silhouette path
+      const traceCountryPath = () => {
+        const verts = arenaPoly.vertices;
+        ctx.beginPath();
+        ctx.moveTo(
+          worldToMinimapCoord(verts[0].x, minimapHalfExtent),
+          worldToMinimapCoord(verts[0].z, minimapHalfExtent)
+        );
+        for (let i = 1; i < verts.length; i++) {
+          ctx.lineTo(
+            worldToMinimapCoord(verts[i].x, minimapHalfExtent),
+            worldToMinimapCoord(verts[i].z, minimapHalfExtent)
+          );
+        }
+        ctx.closePath();
+      };
+
+      // Clip biome floor, territories & trails strictly to the country's polygon silhouette
+      ctx.save();
+      traceCountryPath();
       ctx.clip();
 
       // 1. Pre-cached active biome base canvas + crisp unblurred territory fills
       const baseBiomeCanvas = getBiomeBaseCanvas(engine.currentLevel.biomeId);
+      const gridLeft = worldToMinimapCoord(-gridHalfExtent, minimapHalfExtent);
+      const gridTop = worldToMinimapCoord(-gridHalfExtent, minimapHalfExtent);
+      const gridSpanPx =
+        worldToMinimapCoord(gridHalfExtent, minimapHalfExtent) - gridLeft;
+
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'medium';
-      ctx.drawImage(baseBiomeCanvas, 0, 0, MAP_SIZE, MAP_SIZE);
+      ctx.drawImage(baseBiomeCanvas, gridLeft, gridTop, gridSpanPx, gridSpanPx);
 
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = 0.96;
-      ctx.drawImage(terrCanvas, MAP_PAD, MAP_PAD, MAP_INNER, MAP_INNER);
+      ctx.drawImage(terrCanvas, gridLeft, gridTop, gridSpanPx, gridSpanPx);
       ctx.globalAlpha = 1;
       ctx.imageSmoothingEnabled = true;
 
@@ -217,18 +258,18 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
 
           ctx.beginPath();
           ctx.moveTo(
-            worldToMinimapCoord(pts[0].x, arenaR),
-            worldToMinimapCoord(pts[0].z, arenaR)
+            worldToMinimapCoord(pts[0].x, minimapHalfExtent),
+            worldToMinimapCoord(pts[0].z, minimapHalfExtent)
           );
           for (let i = ptStep; i < pts.length; i += ptStep) {
             ctx.lineTo(
-              worldToMinimapCoord(pts[i].x, arenaR),
-              worldToMinimapCoord(pts[i].z, arenaR)
+              worldToMinimapCoord(pts[i].x, minimapHalfExtent),
+              worldToMinimapCoord(pts[i].z, minimapHalfExtent)
             );
           }
           ctx.lineTo(
-            worldToMinimapCoord(p.x, arenaR),
-            worldToMinimapCoord(p.z, arenaR)
+            worldToMinimapCoord(p.x, minimapHalfExtent),
+            worldToMinimapCoord(p.z, minimapHalfExtent)
           );
 
           // Dark contrast halo beneath bright trails (keeps yellow/cyan legible on sand/snow)
@@ -244,6 +285,20 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
         }
       }
       ctx.globalAlpha = 1;
+      ctx.restore();
+
+      // Layered country silhouette border matching active biome's rim & glowing coastline
+      const theme = engine.currentLevel.theme;
+      ctx.lineJoin = 'round';
+      traceCountryPath();
+      ctx.strokeStyle = theme.rimColor;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      traceCountryPath();
+      ctx.strokeStyle = theme.borderColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
 
       // Tie-stable #1 territory leader ID shared with 3D crown & leaderboard
       const leaderId = engine.getLeaderId();
@@ -256,8 +311,8 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
 
       for (const p of engine.players) {
         if (!p.alive || !p.isBot) continue;
-        const mx = worldToMinimapCoord(p.x, arenaR);
-        const my = worldToMinimapCoord(p.z, arenaR);
+        const mx = worldToMinimapCoord(p.x, minimapHalfExtent);
+        const my = worldToMinimapCoord(p.z, minimapHalfExtent);
 
         if (p.id === leaderId) {
           leaderBotX = mx;
@@ -283,8 +338,8 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
       // Draw human player on top (crisp crown icon instead of dot when #1 leader)
       const player = engine.getPlayer();
       if (player && player.alive) {
-        const px = worldToMinimapCoord(player.x, arenaR);
-        const py = worldToMinimapCoord(player.z, arenaR);
+        const px = worldToMinimapCoord(player.x, minimapHalfExtent);
+        const py = worldToMinimapCoord(player.z, minimapHalfExtent);
 
         // High-contrast heading pointer (dark outline + white core)
         const hx = px + Math.cos(player.angle) * 7.2;
@@ -318,19 +373,22 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
 
       ctx.restore();
 
-      // Layered circular rim border matching active biome's arena wall & glowing border
-      const theme = engine.currentLevel.theme;
-      ctx.strokeStyle = theme.rimColor;
-      ctx.lineWidth = 4.2;
+      // Subtle biome-colored outer circular radar bezel
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = theme.borderColor;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.arc(r, r, r - MAP_PAD, 0, Math.PI * 2);
+      ctx.arc(r, r, r - 1.5, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = theme.borderColor;
-      ctx.lineWidth = 2.0;
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = theme.rimColor;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(r, r, r - MAP_PAD, 0, Math.PI * 2);
+      ctx.arc(r, r, r - 3.6, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
     };
 
     rafId = requestAnimationFrame(draw);
@@ -346,7 +404,7 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
         ref={canvasRef}
         width={MAP_SIZE}
         height={MAP_SIZE}
-        className="w-24 h-24 sm:w-32 sm:h-32 block"
+        className="minimap-canvas block"
       />
     </div>
   );

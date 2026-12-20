@@ -1,11 +1,7 @@
 /**
- * Enables the debug overlay only in Vite dev builds (`import.meta.env.DEV`)
- * or when `?dev=1` is explicitly present in the URL query string.
+ * Compile-time gate for Developer Tools.
+ * Evaluated statically by Vite at build time so all dev-tools UI and cheat handlers
+ * are completely tree-shaken out of public production builds by default.
+ * Enable locally via `.env.local` (`VITE_ENABLE_DEV_TOOLS=true`).
  */
-export function isDevModeEnabled(): boolean {
-  if (import.meta.env.DEV) return true;
-  if (typeof window !== 'undefined') {
-    return new URLSearchParams(window.location.search).get('dev') === '1';
-  }
-  return false;
-}
+export const DEV_TOOLS_ENABLED = import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true';

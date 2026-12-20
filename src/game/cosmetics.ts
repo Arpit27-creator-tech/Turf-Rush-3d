@@ -1,3 +1,9 @@
+import {
+  getCountryById,
+  getCountryByLevelNumber,
+  type ClearedCountriesMap,
+} from './worldConquest.ts';
+
 export type FaceStyle = 'happy' | 'cool' | 'wink' | 'fierce' | 'star' | 'derp' | 'yeti' | 'camel';
 
 export interface CharacterSkin {
@@ -389,6 +395,8 @@ export interface PlayerInventoryState {
   highestUnlockedLevel: number;
   /** Compact packed digit string ('0'..'3') indexed by (levelNumber - 1) */
   levelStars: string;
+  /** World Conquest persisted clear records keyed by country ID */
+  clearedCountries: ClearedCountriesMap;
   bestPercent: number;
   lastBonusDate: string;
   settings: GameSettings;
@@ -415,6 +423,68 @@ export function setLevelStars(levelStars: string, levelNumber: number, stars: nu
   return padded.slice(0, idx) + String(best) + padded.slice(idx + 1);
 }
 
+export function recordClearedCountry(
+  clearedCountries: ClearedCountriesMap,
+  countryId: string,
+  percent: number,
+  stars: number
+): ClearedCountriesMap {
+  if (!getCountryById(countryId)) return clearedCountries;
+  const existing = clearedCountries[countryId];
+  const clampedStars = Math.max(1, Math.min(3, Math.floor(stars)));
+  const roundedPct = Math.round(Math.max(0, percent) * 10) / 10;
+
+  if (existing && roundedPct <= existing.bestPct && clampedStars <= existing.stars) {
+    return clearedCountries;
+  }
+
+  return {
+    ...clearedCountries,
+    [countryId]: {
+      bestPct: existing ? Math.max(existing.bestPct, roundedPct) : roundedPct,
+      stars: existing ? Math.max(existing.stars, clampedStars) : clampedStars,
+    },
+  };
+}
+
+function sanitizeClearedCountries(
+  raw: unknown,
+  legacyLevelStars: string
+): ClearedCountriesMap {
+  const result: ClearedCountriesMap = {};
+  if (raw && typeof raw === 'object') {
+    for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+      if (!getCountryById(id) || !entry || typeof entry !== 'object') continue;
+      const obj = entry as { bestPct?: unknown; stars?: unknown };
+      const bestPct =
+        typeof obj.bestPct === 'number' && Number.isFinite(obj.bestPct) && obj.bestPct >= 0
+          ? Math.round(obj.bestPct * 10) / 10
+          : 0;
+      const stars =
+        typeof obj.stars === 'number' && Number.isFinite(obj.stars)
+          ? Math.max(1, Math.min(3, Math.floor(obj.stars)))
+          : 1;
+      result[id] = { bestPct, stars };
+    }
+    return result;
+  }
+
+  // Migrate legacy star progression if player had prior level clears before World Conquest
+  for (let i = 0; i < legacyLevelStars.length; i++) {
+    const stars = getLevelStars(legacyLevelStars, i + 1);
+    if (stars >= 1) {
+      const country = getCountryByLevelNumber(i + 1);
+      if (country) {
+        result[country.id] = {
+          bestPct: country.goalPercent,
+          stars,
+        };
+      }
+    }
+  }
+  return result;
+}
+
 export function getDefaultUnlockedIds(): string[] {
   return ALL_COSMETICS.filter((c) => c.starterUnlocked).map((c) => c.id);
 }
@@ -429,6 +499,7 @@ export function loadInventory(): PlayerInventoryState {
     equippedTopperId: 'topper_none',
     highestUnlockedLevel: 1,
     levelStars: '',
+    clearedCountries: {},
     bestPercent: 0,
     lastBonusDate: '',
     settings: {
@@ -446,6 +517,8 @@ export function loadInventory(): PlayerInventoryState {
       ...defaults.unlockedIds,
       ...(Array.isArray(parsed.unlockedIds) ? parsed.unlockedIds : []),
     ]);
+
+    const levelStars = typeof parsed.levelStars === 'string' ? parsed.levelStars : '';
 
     return {
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? parsed.coins : defaults.coins,
@@ -470,7 +543,8 @@ export function loadInventory(): PlayerInventoryState {
         typeof parsed.highestUnlockedLevel === 'number' && parsed.highestUnlockedLevel >= 1
           ? Math.floor(parsed.highestUnlockedLevel)
           : 1,
-      levelStars: typeof parsed.levelStars === 'string' ? parsed.levelStars : '',
+      levelStars,
+      clearedCountries: sanitizeClearedCountries(parsed.clearedCountries, levelStars),
       bestPercent:
         typeof parsed.bestPercent === 'number' && parsed.bestPercent >= 0
           ? parsed.bestPercent

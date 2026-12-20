@@ -1,25 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
+import { soundFx } from './audio/soundFx';
 import { CharacterUnlockModal } from './components/CharacterUnlockModal';
 import { CosmeticsModal } from './components/CosmeticsModal';
-import { DevToolsPanel } from './components/DevToolsPanel';
 import { GameHud, type KillBannerItem } from './components/GameHud';
 import { GuideModal } from './components/GuideModal';
-import { LevelSelectModal } from './components/LevelSelectModal';
 import { MainMenuOverlay, type MenuModalType } from './components/MainMenuOverlay';
 import { MatchSummaryOverlay, type MatchSummaryData } from './components/MatchSummaryOverlay';
 import { PaperCanvas } from './components/PaperCanvas';
 import { SettingsModal } from './components/SettingsModal';
+import { WorldConquestMap } from './components/WorldConquestMap';
 import {
   getActivePlayerRenderRevealPercent,
   getNextUnlockSummary,
   isCharacterOwned,
   loadCharacterRevealState,
   recordLevelCompletionForReveal,
-  resetCharacterRevealStorage,
-  REVEAL_CHARACTERS,
   saveCharacterRevealState,
-  setCharacterRevealPercentDev,
   type CharacterRevealState,
   type RevealAdvanceResult,
   type RevealCharacterDef,
@@ -28,18 +25,27 @@ import {
   ALL_COSMETICS,
   CHARACTER_SKINS,
   loadInventory,
-  resetInventoryStorage,
+  recordClearedCountry,
   saveInventory,
   setLevelStars,
   type CosmeticItem,
   type GameSettings,
   type PlayerInventoryState,
 } from './game/cosmetics';
+import { DEV_TOOLS_ENABLED } from './game/devMode';
 import { getLevelConfig } from './game/levelGenerator';
-import { isDevModeEnabled } from './game/devMode';
+import {
+  countConqueredCountries,
+  getCountryByLevelNumber,
+  getNextTargetCountry,
+  TOTAL_CONQUEST_COUNTRIES,
+} from './game/worldConquest';
 import { PaperEngine, type PaperEvent, type PaperHudSnapshot } from './game/PaperEngine';
-import type { PowerUpType } from './game/powerups';
 import type { CapturePopupSpawn, PaperRenderer } from './renderer/PaperRenderer';
+
+const DevToolsGate = DEV_TOOLS_ENABLED
+  ? lazy(() => import('./components/DevToolsGate'))
+  : null;
 
 const INITIAL_HUD: PaperHudSnapshot = {
   phase: 'menu',
@@ -153,8 +159,10 @@ export function App() {
   useEffect(() => {
     revealStateRef.current = revealState;
   }, [revealState]);
-  const [selectedLevelNumber, setSelectedLevelNumber] = useState<number>(
-    () => inventory.highestUnlockedLevel
+  const [selectedLevelNumber, setSelectedLevelNumber] = useState<number>(() =>
+    countConqueredCountries(inventory.clearedCountries) < TOTAL_CONQUEST_COUNTRIES
+      ? getNextTargetCountry(inventory.clearedCountries).levelNumber
+      : inventory.highestUnlockedLevel
   );
   const [nickname, setNickname] = useState<string>('Player');
   const [activeModal, setActiveModal] = useState<MenuModalType>('none');
@@ -165,8 +173,6 @@ export function App() {
   const [unlockModalData, setUnlockModalData] = useState<RevealAdvanceResult | null>(null);
   const runBaselineBestRef = useRef<number>(inventory.bestPercent);
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
-  const [devModeEnabled] = useState<boolean>(() => isDevModeEnabled());
-  const [devInvulnerable, setDevInvulnerable] = useState<boolean>(false);
 
   const [hud, setHud] = useState<PaperHudSnapshot>(INITIAL_HUD);
   const [killBanners, setKillBanners] = useState<KillBannerItem[]>([]);
@@ -190,6 +196,7 @@ export function App() {
       equippedRevealPct
     );
     soundEngine.setSfxEnabled(inventory.settings.sfxEnabled);
+    soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
     rendererRef.current?.setQuality(inventory.settings.graphicsQuality);
     // Initial mount sync only; subsequent updates happen in handlers
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,8 +244,10 @@ export function App() {
   }, [todayKey, updateInventory]);
 
   const handleToggleMute = useCallback(() => {
-    setMuted(soundEngine.toggleMute());
-  }, []);
+    const nextMuted = soundEngine.toggleMute();
+    setMuted(nextMuted);
+    soundFx.setMuted(nextMuted || !inventory.settings.sfxEnabled);
+  }, [inventory.settings.sfxEnabled]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<GameSettings>) => {
@@ -246,6 +255,7 @@ export function App() {
         const nextSettings: GameSettings = { ...prev.settings, ...patch };
         if (patch.sfxEnabled !== undefined) {
           soundEngine.setSfxEnabled(nextSettings.sfxEnabled);
+          soundFx.setMuted(soundEngine.isMuted() || !nextSettings.sfxEnabled);
         }
         if (patch.graphicsQuality !== undefined) {
           rendererRef.current?.setQuality(nextSettings.graphicsQuality);
@@ -260,47 +270,56 @@ export function App() {
   );
 
   const handleSelectLevel = useCallback((levelNumber: number) => {
-    soundEngine.playUiClick();
+    soundFx.unlock();
+    soundFx.playUiClick();
     setSelectedLevelNumber(levelNumber);
     engineRef.current.setLevel(levelNumber);
     setHud(engineRef.current.getHudSnapshot());
   }, []);
 
   const handleOpenModal = useCallback((modal: MenuModalType) => {
-    soundEngine.playUiClick();
+    soundFx.unlock();
+    soundFx.playUiClick();
     setActiveModal(modal);
   }, []);
 
-  const handlePlay = useCallback(() => {
-    soundEngine.unlock();
-    soundEngine.playUiClick();
-    setActiveModal('none');
-    setMatchSummary(null);
-    setPendingUnlockReveal(null);
-    setUnlockModalData(null);
-    setKillBanners([]);
-    setCapturePopups([]);
-    runBaselineBestRef.current = inventory.bestPercent;
-    engineRef.current.startPlayerGame(
+  const handlePlayLevel = useCallback(
+    (levelNumber: number) => {
+      soundEngine.unlock();
+      soundEngine.playUiClick();
+      setSelectedLevelNumber(levelNumber);
+      setActiveModal('none');
+      setMatchSummary(null);
+      setPendingUnlockReveal(null);
+      setUnlockModalData(null);
+      setKillBanners([]);
+      setCapturePopups([]);
+      runBaselineBestRef.current = inventory.bestPercent;
+      engineRef.current.startPlayerGame(
+        nickname,
+        inventory.equippedSkinId,
+        inventory.equippedMeshId,
+        inventory.equippedTrailId,
+        inventory.equippedTopperId,
+        levelNumber,
+        equippedRevealPct
+      );
+      setHud(engineRef.current.getHudSnapshot());
+    },
+    [
       nickname,
+      inventory.bestPercent,
       inventory.equippedSkinId,
       inventory.equippedMeshId,
       inventory.equippedTrailId,
       inventory.equippedTopperId,
-      selectedLevelNumber,
-      equippedRevealPct
-    );
-    setHud(engineRef.current.getHudSnapshot());
-  }, [
-    nickname,
-    inventory.bestPercent,
-    inventory.equippedSkinId,
-    inventory.equippedMeshId,
-    inventory.equippedTrailId,
-    inventory.equippedTopperId,
-    selectedLevelNumber,
-    equippedRevealPct,
-  ]);
+      equippedRevealPct,
+    ]
+  );
+
+  const handlePlay = useCallback(() => {
+    handlePlayLevel(selectedLevelNumber);
+  }, [handlePlayLevel, selectedLevelNumber]);
 
   const handleBackToMenu = useCallback(() => {
     soundEngine.playUiClick();
@@ -354,7 +373,8 @@ export function App() {
   const handleTriggerDash = useCallback(() => {
     if (engineRef.current.triggerPlayerDash()) {
       soundEngine.unlock();
-      soundEngine.playPowerUp('speed');
+      soundFx.unlock();
+      soundFx.playDashWhoosh();
       setHud(engineRef.current.getHudSnapshot());
     }
   }, []);
@@ -363,15 +383,19 @@ export function App() {
     const triggered = engineRef.current.triggerPlayerAbility();
     if (triggered === 'thunder_shock') {
       soundEngine.unlock();
+      soundFx.unlock();
       soundEngine.playThunderShock();
       setHud(engineRef.current.getHudSnapshot());
     } else if (triggered === 'glacial_veil') {
       soundEngine.unlock();
+      soundFx.unlock();
       soundEngine.playGlacialVeil();
       setHud(engineRef.current.getHudSnapshot());
     } else if (triggered === 'sandstorm') {
       soundEngine.unlock();
+      soundFx.unlock();
       soundEngine.playSandstorm();
+      soundFx.playDashWhoosh(0.28);
       setHud(engineRef.current.getHudSnapshot());
     }
   }, []);
@@ -475,152 +499,6 @@ export function App() {
     setMatchSummary(null);
     handlePlay();
   }, [matchSummary, pendingUnlockReveal, handleNextLevel, handlePlay]);
-
-  const handleDevJumpLevel = useCallback(
-    (levelNumber: number) => {
-      const clamped = Math.max(1, Math.min(999, Math.floor(levelNumber)));
-      soundEngine.playUiClick();
-      setSelectedLevelNumber(clamped);
-      setMatchSummary(null);
-      setPendingUnlockReveal(null);
-      setUnlockModalData(null);
-      setKillBanners([]);
-      setCapturePopups([]);
-
-      if (engineRef.current.phase === 'playing') {
-        runBaselineBestRef.current = inventory.bestPercent;
-        engineRef.current.startPlayerGame(
-          nickname,
-          inventory.equippedSkinId,
-          inventory.equippedMeshId,
-          inventory.equippedTrailId,
-          inventory.equippedTopperId,
-          clamped,
-          100
-        );
-      } else {
-        engineRef.current.setLevel(clamped);
-        if (engineRef.current.phase !== 'menu') {
-          engineRef.current.initMenuArena();
-        }
-      }
-      setHud(engineRef.current.getHudSnapshot());
-    },
-    [
-      nickname,
-      inventory.bestPercent,
-      inventory.equippedSkinId,
-      inventory.equippedMeshId,
-      inventory.equippedTrailId,
-      inventory.equippedTopperId,
-    ]
-  );
-
-  const handleDevInstantWin = useCallback(() => {
-    soundEngine.unlock();
-    setActiveModal('none');
-    setMatchSummary(null);
-    setPendingUnlockReveal(null);
-    setUnlockModalData(null);
-    if (engineRef.current.phase !== 'playing') {
-      runBaselineBestRef.current = inventory.bestPercent;
-      engineRef.current.startPlayerGame(
-        nickname,
-        inventory.equippedSkinId,
-        inventory.equippedMeshId,
-        inventory.equippedTrailId,
-        inventory.equippedTopperId,
-        selectedLevelNumber,
-        100
-      );
-    }
-    engineRef.current.devTriggerStageClear();
-    setHud(engineRef.current.getHudSnapshot());
-  }, [
-    nickname,
-    inventory.bestPercent,
-    inventory.equippedSkinId,
-    inventory.equippedMeshId,
-    inventory.equippedTrailId,
-    inventory.equippedTopperId,
-    selectedLevelNumber,
-  ]);
-
-  const handleDevSetRevealPercent = useCallback(
-    (percent: 0 | 90 | 100) => {
-      soundEngine.playUiClick();
-      const targetId =
-        nextUnlock.character?.id ?? REVEAL_CHARACTERS[0].id;
-      const nextReveal = setCharacterRevealPercentDev(
-        revealStateRef.current,
-        targetId,
-        percent
-      );
-      revealStateRef.current = nextReveal;
-      setRevealState(nextReveal);
-      saveCharacterRevealState(nextReveal);
-      if (percent >= 100) {
-        const unlockedChar = nextUnlock.character ?? REVEAL_CHARACTERS[0];
-        const meshId = `mesh_${unlockedChar.meshKind}`;
-        updateInventory((prev) =>
-          prev.unlockedIds.includes(meshId)
-            ? prev
-            : { ...prev, unlockedIds: [...prev.unlockedIds, meshId] }
-        );
-        setUnlockModalData({
-          nextState: nextReveal,
-          character: unlockedChar,
-          prevPercent: 90,
-          nextPercent: 100,
-          gainedPercent: 10,
-          newlyUnlocked: true,
-        });
-      }
-    },
-    [nextUnlock.character, updateInventory]
-  );
-
-  const handleDevResetSaveData = useCallback(() => {
-    soundEngine.playUiClick();
-    resetInventoryStorage();
-    const freshInv = loadInventory();
-    const freshReveal = resetCharacterRevealStorage();
-    setInventory(freshInv);
-    revealStateRef.current = freshReveal;
-    setRevealState(freshReveal);
-    setSelectedLevelNumber(1);
-    setMatchSummary(null);
-    setPendingUnlockReveal(null);
-    setUnlockModalData(null);
-    runBaselineBestRef.current = 0;
-    setActiveModal('none');
-    engineRef.current.setDevInvulnerable(false);
-    setDevInvulnerable(false);
-    engineRef.current.setLevel(1);
-    engineRef.current.applyPlayerCosmetics(
-      freshInv.equippedSkinId,
-      freshInv.equippedMeshId,
-      freshInv.equippedTrailId,
-      freshInv.equippedTopperId,
-      100
-    );
-    engineRef.current.initMenuArena();
-    setHud(engineRef.current.getHudSnapshot());
-  }, []);
-
-  const handleDevSpawnPowerUp = useCallback((type: PowerUpType) => {
-    soundEngine.playUiClick();
-    engineRef.current.devSpawnPowerUpNearPlayer(type);
-  }, []);
-
-  const handleDevToggleInvulnerable = useCallback(() => {
-    soundEngine.playUiClick();
-    setDevInvulnerable((prev) => {
-      const next = !prev;
-      engineRef.current.setDevInvulnerable(next);
-      return next;
-    });
-  }, []);
 
   const handleEquipRevealCharacter = useCallback(
     (char: RevealCharacterDef) => {
@@ -748,7 +626,9 @@ export function App() {
   const onUnlockWithRewardedAd = useCallback(
     async (itemId: string): Promise<boolean> => {
       soundEngine.unlock();
+      soundFx.unlock();
       soundEngine.setMutedForAd(true);
+      soundFx.setMuted(true);
       try {
         await new Promise<void>((resolve) => {
           window.setTimeout(resolve, 900);
@@ -784,6 +664,7 @@ export function App() {
         return true;
       } finally {
         soundEngine.setMutedForAd(false);
+        soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
         soundEngine.playLevelUp();
       }
     },
@@ -792,6 +673,7 @@ export function App() {
       inventory.equippedMeshId,
       inventory.equippedTrailId,
       inventory.equippedTopperId,
+      inventory.settings.sfxEnabled,
       equippedRevealPct,
       updateInventory,
     ]
@@ -799,7 +681,9 @@ export function App() {
 
   const triggerRewardedRevive = useCallback(async (): Promise<boolean> => {
     soundEngine.unlock();
+    soundFx.unlock();
     soundEngine.setMutedForAd(true);
+    soundFx.setMuted(true);
     try {
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, 850);
@@ -812,9 +696,10 @@ export function App() {
       return revived;
     } finally {
       soundEngine.setMutedForAd(false);
+      soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
       soundEngine.playCapture(4);
     }
-  }, []);
+  }, [inventory.settings.sfxEnabled]);
 
   const handleHudUpdate = useCallback((snapshot: PaperHudSnapshot) => {
     setHud(snapshot);
@@ -829,13 +714,13 @@ export function App() {
 
       for (const ev of events) {
         if (ev.type === 'capture' && ev.entityId === playerId) {
-          soundEngine.playCapture(ev.comboCount);
+          soundFx.playCapturePop(ev.percentGained, ev.comboCount);
           if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
         } else if (ev.type === 'powerup' && ev.entityId === playerId) {
           soundEngine.playPowerUp(ev.powerType);
         } else if (ev.type === 'kill') {
           if (ev.killerId === playerId) {
-            soundEngine.playElimination();
+            soundFx.playEliminationChime();
             if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
             newBanners.push({
               id: bannerIdRef.current++,
@@ -852,7 +737,7 @@ export function App() {
             });
           }
         } else if (ev.type === 'level_clear') {
-          soundEngine.playLevelUp();
+          soundFx.playVictoryFanfare();
           earnedCoinsDelta += ev.rewardCoins;
           clearedEvent = ev;
         } else if (ev.type === 'player_died') {
@@ -941,6 +826,9 @@ export function App() {
       ) {
         const clearedNum = clearedEvent ? clearedEvent.levelNumber : null;
         const clearStars = clearedEvent ? clearedEvent.starsEarned : 0;
+        const clearedCountry =
+          clearedNum !== null ? getCountryByLevelNumber(clearedNum) : undefined;
+        const clearedPct = clearedEvent ? clearedEvent.percent : 0;
         updateInventory((prev) => {
           const unlockedIds =
             newlyUnlockedMeshId && !prev.unlockedIds.includes(newlyUnlockedMeshId)
@@ -959,6 +847,14 @@ export function App() {
               clearedNum !== null
                 ? setLevelStars(prev.levelStars, clearedNum, clearStars)
                 : prev.levelStars,
+            clearedCountries: clearedCountry
+              ? recordClearedCountry(
+                  prev.clearedCountries,
+                  clearedCountry.id,
+                  clearedPct,
+                  clearStars
+                )
+              : prev.clearedCountries,
           };
         });
       }
@@ -1032,7 +928,6 @@ export function App() {
           inventory={inventory}
           revealState={revealState}
           selectedLevelNumber={selectedLevelNumber}
-          onSelectLevel={handleSelectLevel}
           onOpenModal={handleOpenModal}
           dailyBonusAvailable={dailyBonusAvailable}
           onClaimDailyBonus={handleClaimDailyBonus}
@@ -1043,10 +938,11 @@ export function App() {
       )}
 
       {activeModal === 'level' && (
-        <LevelSelectModal
+        <WorldConquestMap
           inventory={inventory}
           selectedLevelNumber={selectedLevelNumber}
           onSelectLevel={handleSelectLevel}
+          onPlayLevel={handlePlayLevel}
           onClose={() => setActiveModal('none')}
         />
       )}
@@ -1080,6 +976,12 @@ export function App() {
         <MatchSummaryOverlay
           summary={matchSummary}
           accentColor={activeSkin.base}
+          revealProgress={pendingUnlockReveal}
+          nextUnlock={nextUnlock}
+          nextTargetCountry={
+            getCountryByLevelNumber(matchSummary.level.levelNumber + 1) ??
+            getNextTargetCountry(inventory.clearedCountries)
+          }
           onContinue={handleContinueFromSummary}
           onRevive={matchSummary.canRevive ? triggerRewardedRevive : undefined}
           onBackToMenu={handleBackToMenu}
@@ -1103,21 +1005,32 @@ export function App() {
         />
       )}
 
-      {devModeEnabled && (
-        <DevToolsPanel
-          currentLevel={hud.level}
-          selectedLevelNumber={selectedLevelNumber}
-          phase={hud.phase}
-          nextUnlockChar={nextUnlock.character}
-          nextUnlockPercent={nextUnlock.revealPercent}
-          invulnerable={devInvulnerable}
-          onJumpLevel={handleDevJumpLevel}
-          onInstantWin={handleDevInstantWin}
-          onSetRevealPercent={handleDevSetRevealPercent}
-          onResetSaveData={handleDevResetSaveData}
-          onSpawnPowerUp={handleDevSpawnPowerUp}
-          onToggleInvulnerable={handleDevToggleInvulnerable}
-        />
+      {DEV_TOOLS_ENABLED && DevToolsGate && (
+        <Suspense fallback={null}>
+          <DevToolsGate
+            engineRef={engineRef}
+            revealStateRef={revealStateRef}
+            runBaselineBestRef={runBaselineBestRef}
+            currentLevel={hud.level}
+            selectedLevelNumber={selectedLevelNumber}
+            phase={hud.phase}
+            nickname={nickname}
+            inventory={inventory}
+            nextUnlockChar={nextUnlock.character}
+            nextUnlockPercent={nextUnlock.revealPercent}
+            setSelectedLevelNumber={setSelectedLevelNumber}
+            setMatchSummary={setMatchSummary}
+            setPendingUnlockReveal={setPendingUnlockReveal}
+            setUnlockModalData={setUnlockModalData}
+            setKillBanners={setKillBanners}
+            setCapturePopups={setCapturePopups}
+            setActiveModal={setActiveModal}
+            setInventory={setInventory}
+            setRevealState={setRevealState}
+            setHud={setHud}
+            updateInventory={updateInventory}
+          />
+        </Suspense>
       )}
     </main>
   );

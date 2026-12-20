@@ -21,6 +21,16 @@ import {
 } from './cosmetics.ts';
 import { getLevelConfig, type LevelConfig } from './levelGenerator.ts';
 import {
+  clampAndSlidePolygon,
+  findBestRespawnPoint,
+  findSafeSpawnPoints,
+  pointInPolygon,
+  rasterizePolygonMask,
+  sampleSafePointInPolygon,
+  type ArenaPolygonData,
+  type Vec2,
+} from './polygonGeometry.ts';
+import {
   COLOR_BOMB_WORLD_RADIUS,
   FREEZE_PULSE_RADIUS,
   FREEZE_SLOW_MULT,
@@ -36,6 +46,7 @@ import {
 
 export const GRID_RES = 768;
 export const GRID_CELLS = GRID_RES * GRID_RES;
+export const STARTING_PATCH_RADIUS_WORLD = 7.5;
 
 // Top-level movement & steering tuning constants
 export const PLAYER_MOVE_SPEED = 24.5; // world units per second
@@ -322,7 +333,7 @@ export class PaperEngine {
   readonly ownerGrid = new Uint8Array(GRID_CELLS);
   readonly trailGrid = new Uint8Array(GRID_CELLS);
   readonly territoryCounts = new Int32Array(40);
-  readonly totalPlayablePixels: number;
+  totalPlayablePixels = 1;
 
   private readonly bfsVisited = new Uint8Array(GRID_CELLS);
   private readonly bfsQueue = new Int32Array(GRID_CELLS);
@@ -342,6 +353,7 @@ export class PaperEngine {
   endlessMode = false;
   simTime = 0;
   territoryVersion = 1;
+  worldSessionId = 1;
 
   private nextPowerUpId = 1;
   private powerUpSpawnTimer = POWERUP_SPAWN_INTERVAL;
@@ -370,21 +382,6 @@ export class PaperEngine {
   private devInvulnerable = false;
 
   constructor(initialLevelNumber = 1) {
-    let playable = 0;
-    const half = (GRID_RES - 1) / 2;
-    const rSq = half * half;
-    for (let py = 0; py < GRID_RES; py++) {
-      const dy = py - half;
-      const row = py * GRID_RES;
-      for (let px = 0; px < GRID_RES; px++) {
-        const dx = px - half;
-        if (dx * dx + dy * dy <= rSq) {
-          this.arenaMask[row + px] = 1;
-          playable++;
-        }
-      }
-    }
-    this.totalPlayablePixels = playable;
     this.setLevel(initialLevelNumber);
   }
 
@@ -392,24 +389,36 @@ export class PaperEngine {
     return this.currentLevel.arenaRadius;
   }
 
+  get arenaPolygon(): ArenaPolygonData {
+    return this.currentLevel.arenaPolygon;
+  }
+
+  get gridHalfExtent(): number {
+    return this.currentLevel.arenaPolygon.gridHalfExtent;
+  }
+
   get effectiveRadius(): number {
     return this.currentLevel.arenaRadius - 1.8;
   }
 
   worldToGrid(val: number): number {
-    const r = this.currentLevel.arenaRadius;
+    const r = this.currentLevel.arenaPolygon.gridHalfExtent;
     const norm = (val + r) / (r * 2);
     return Math.max(0, Math.min(GRID_RES - 1, Math.floor(norm * (GRID_RES - 1) + 0.5)));
   }
 
   gridToWorld(p: number): number {
-    const r = this.currentLevel.arenaRadius;
+    const r = this.currentLevel.arenaPolygon.gridHalfExtent;
     return (p / (GRID_RES - 1)) * (r * 2) - r;
   }
 
   setLevel(levelNumber: number): void {
     this.currentLevel = getLevelConfig(levelNumber);
     this.endlessMode = false;
+    this.totalPlayablePixels = Math.max(
+      1,
+      rasterizePolygonMask(this.currentLevel.arenaPolygon, GRID_RES, this.arenaMask)
+    );
     if (this.phase === 'menu') {
       this.resetWorld();
     }
@@ -447,10 +456,11 @@ export class PaperEngine {
   initMenuArena(): void {
     this.phase = 'menu';
     this.endlessMode = false;
-    this.resetWorld();
+    this.resetWorld(false);
   }
 
-  private resetWorld(): void {
+  private resetWorld(includeHumanPlayer = false): void {
+    this.worldSessionId++;
     this.ownerGrid.fill(0);
     this.trailGrid.fill(0);
     this.territoryCounts.fill(0);
@@ -472,7 +482,32 @@ export class PaperEngine {
     this.botCursor = 0;
     this.currentLeaderId = -1;
 
-    for (let i = 0; i < this.currentLevel.botCount; i++) {
+    const botCount = this.currentLevel.botCount;
+    const totalEntities = includeHumanPlayer ? 1 + botCount : botCount;
+    const spawnPositions = findSafeSpawnPoints(
+      this.currentLevel.arenaPolygon,
+      totalEntities,
+      STARTING_PATCH_RADIUS_WORLD,
+      STARTING_PATCH_RADIUS_WORLD * 2.55
+    );
+
+    if (includeHumanPlayer) {
+      const player = this.createPlayer(
+        1,
+        this.playerName,
+        false,
+        this.playerSkin,
+        this.playerMeshKind,
+        this.playerTrailStyle,
+        this.playerTopper,
+        this.playerRevealPercent
+      );
+      this.players.push(player);
+      this.playerEntity = player;
+      this.spawnPlayer(player, spawnPositions[0]);
+    }
+
+    for (let i = 0; i < botCount; i++) {
       const id = i + 2;
       const palette = BOT_PALETTES[i % BOT_PALETTES.length];
       const bot = this.createPlayer(
@@ -486,7 +521,8 @@ export class PaperEngine {
         100
       );
       this.players.push(bot);
-      this.spawnPlayer(bot);
+      const botSpawn = spawnPositions[includeHumanPlayer ? i + 1 : i];
+      this.spawnPlayer(bot, botSpawn);
     }
 
     // Seed initial power-ups across the arena
@@ -578,21 +614,9 @@ export class PaperEngine {
     this.applyPlayerCosmetics(skinId, meshId, trailId, topperId, revealPercent);
     this.phase = 'playing';
     this.endlessMode = false;
-    this.resetWorld();
+    this.resetWorld(true);
 
-    const player = this.createPlayer(
-      1,
-      this.playerName,
-      false,
-      this.playerSkin,
-      this.playerMeshKind,
-      this.playerTrailStyle,
-      this.playerTopper,
-      this.playerRevealPercent
-    );
-    this.players.unshift(player);
-    this.playerEntity = player;
-    this.spawnPlayer(player);
+    const player = this.playerEntity!;
     this.miniFollowers.length = 0;
     this.playerBreadcrumbs.length = 0;
     this.playerBreadcrumbDist = 0;
@@ -730,42 +754,20 @@ export class PaperEngine {
     return true;
   }
 
-  private findSafeSpawn(): { x: number; z: number } {
-    let bestX = 0;
-    let bestZ = 0;
-    let bestScore = -1;
-    const maxR = Math.max(40, this.currentLevel.arenaRadius - 28);
-
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const angle = Math.random() * Math.PI * 2;
-      const rad = Math.sqrt(Math.random()) * maxR;
-      const x = Math.cos(angle) * rad;
-      const z = Math.sin(angle) * rad;
-
-      let minDist = 9999;
-      for (const other of this.players) {
-        if (!other.alive) continue;
-        const d = Math.hypot(other.x - x, other.z - z);
-        if (d < minDist) minDist = d;
-      }
-
-      const px = this.worldToGrid(x);
-      const py = this.worldToGrid(z);
-      const idx = py * GRID_RES + px;
-      const neutralBonus = this.ownerGrid[idx] === 0 && this.trailGrid[idx] === 0 ? 30 : 0;
-
-      const score = minDist + neutralBonus;
-      if (score > bestScore) {
-        bestScore = score;
-        bestX = x;
-        bestZ = z;
-      }
+  private findSafeRespawn(): Vec2 {
+    const poly = this.currentLevel.arenaPolygon;
+    const avoid: Vec2[] = [];
+    for (const other of this.players) {
+      if (other.alive) avoid.push({ x: other.x, z: other.z });
     }
-    return { x: bestX, z: bestZ };
+    return findBestRespawnPoint(poly, STARTING_PATCH_RADIUS_WORLD, avoid);
   }
 
-  private spawnPlayer(player: PaperPlayer): void {
-    const { x, z } = this.findSafeSpawn();
+  private spawnPlayer(player: PaperPlayer, explicitSpawnPos?: Vec2): void {
+    const poly = this.currentLevel.arenaPolygon;
+    const spawnPos = explicitSpawnPos ?? this.findSafeRespawn();
+    const x = spawnPos.x;
+    const z = spawnPos.z;
     const startAngle = Math.random() * Math.PI * 2 - Math.PI;
     const cpx = this.worldToGrid(x);
     const cpy = this.worldToGrid(z);
@@ -815,21 +817,29 @@ export class PaperEngine {
     player.botTargetId = -1;
     player.botWanderAngle = startAngle;
 
-    const baseRadiusPx = 22;
-    const rSq = baseRadiusPx * baseRadiusPx;
-    const minY = Math.max(0, cpy - baseRadiusPx);
-    const maxY = Math.min(GRID_RES - 1, cpy + baseRadiusPx);
-    const minX = Math.max(0, cpx - baseRadiusPx);
-    const maxX = Math.min(GRID_RES - 1, cpx + baseRadiusPx);
+    // Stamp paired home territory patch centered on exact (spawnPos.x, spawnPos.z),
+    // masked cleanly to the country polygon so zero cells bleed across the coastline.
+    const patchWorldR = STARTING_PATCH_RADIUS_WORLD;
+    const patchWorldRSq = patchWorldR * patchWorldR;
+    const patchPxRadius = Math.max(
+      10,
+      Math.ceil((patchWorldR / (poly.gridHalfExtent * 2)) * (GRID_RES - 1))
+    );
+    const minY = Math.max(0, cpy - patchPxRadius);
+    const maxY = Math.min(GRID_RES - 1, cpy + patchPxRadius);
+    const minX = Math.max(0, cpx - patchPxRadius);
+    const maxX = Math.min(GRID_RES - 1, cpx + patchPxRadius);
 
     for (let py = minY; py <= maxY; py++) {
-      const dy = py - cpy;
+      const wz = this.gridToWorld(py);
+      const dz = wz - z;
       const row = py * GRID_RES;
       for (let px = minX; px <= maxX; px++) {
-        const dx = px - cpx;
-        if (dx * dx + dy * dy > rSq) continue;
+        const wx = this.gridToWorld(px);
+        const dx = wx - x;
+        if (dx * dx + dz * dz > patchWorldRSq) continue;
         const idx = row + px;
-        if (this.arenaMask[idx] === 0) continue;
+        if (this.arenaMask[idx] === 0 || !pointInPolygon(wx, wz, poly.vertices)) continue;
 
         const prev = this.ownerGrid[idx];
         if (prev !== player.id) {
@@ -984,7 +994,11 @@ export class PaperEngine {
   }
 
   setDevInvulnerable(enabled: boolean): void {
-    this.devInvulnerable = enabled;
+    const allowed =
+      typeof import.meta !== 'undefined' &&
+      typeof import.meta.env !== 'undefined' &&
+      import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true';
+    this.devInvulnerable = allowed ? enabled : false;
   }
 
   isDevInvulnerable(): boolean {
@@ -992,28 +1006,43 @@ export class PaperEngine {
   }
 
   devSpawnPowerUpNearPlayer(type: PowerUpType): boolean {
+    const allowed =
+      typeof import.meta !== 'undefined' &&
+      typeof import.meta.env !== 'undefined' &&
+      import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true';
+    if (!allowed) return false;
     const p = this.playerEntity;
     if (!p || !p.alive) return false;
     const dist = 10;
-    let px = p.x + Math.cos(p.angle) * dist;
-    let pz = p.z + Math.sin(p.angle) * dist;
-    const maxR = Math.max(12, this.arenaRadius - 10);
-    const r = Math.hypot(px, pz);
-    if (r > maxR && r > 0.01) {
-      px = (px / r) * maxR;
-      pz = (pz / r) * maxR;
-    }
+    const candX = p.x + Math.cos(p.angle) * dist;
+    const candZ = p.z + Math.sin(p.angle) * dist;
+    const clamped = clampAndSlidePolygon(
+      candX,
+      candZ,
+      0,
+      0,
+      p.angle,
+      p.angle,
+      null,
+      this.currentLevel.arenaPolygon,
+      6
+    );
     this.powerUps.push({
       id: this.nextPowerUpId++,
       type,
-      x: px,
-      z: pz,
+      x: clamped.x,
+      z: clamped.z,
       spawnTime: this.simTime,
     });
     return true;
   }
 
   devTriggerStageClear(): boolean {
+    const allowed =
+      typeof import.meta !== 'undefined' &&
+      typeof import.meta.env !== 'undefined' &&
+      import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true';
+    if (!allowed) return false;
     const p = this.playerEntity;
     if (!p || !p.alive || this.phase !== 'playing') return false;
     const currentPct = (this.territoryCounts[p.id] / this.totalPlayablePixels) * 100;
@@ -1039,16 +1068,13 @@ export class PaperEngine {
 
   private trySpawnPowerUp(): void {
     if (this.powerUps.length >= MAX_ACTIVE_POWERUPS) return;
-    const maxR = Math.max(20, this.currentLevel.arenaRadius - 18);
+    const poly = this.currentLevel.arenaPolygon;
 
     for (let attempt = 0; attempt < 25; attempt++) {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = Math.sqrt(Math.random()) * maxR;
-      const x = Math.cos(ang) * rad;
-      const z = Math.sin(ang) * rad;
+      const { x, z } = sampleSafePointInPolygon(poly, 8.5, 12);
 
       const tooClose = this.powerUps.some(
-        (pu) => (pu.x - x) * (pu.x - x) + (pu.z - z) * (pu.z - z) < 26 * 26
+        (pu) => (pu.x - x) * (pu.x - x) + (pu.z - z) * (pu.z - z) < 18 * 18
       );
       if (tooClose) continue;
 
@@ -1092,8 +1118,10 @@ export class PaperEngine {
       this.trySpawnPowerUp();
     }
 
-    const arenaR = this.arenaRadius;
-    const effRadius = this.effectiveRadius;
+    const arenaPoly = this.currentLevel.arenaPolygon;
+    const wallMargin = 1.45;
+    const cellSize = (arenaPoly.gridHalfExtent * 2) / (GRID_RES - 1);
+    const maxSubStepDist = Math.max(0.05, 0.4 * cellSize);
 
     for (const p of this.players) {
       if (!p.alive) {
@@ -1152,85 +1180,78 @@ export class PaperEngine {
       const targetRoll = Math.max(-0.28, Math.min(0.28, -angVel * 0.032));
       p.roll += (targetRoll - p.roll) * (1 - Math.exp(-12 * dt));
 
+      const prevX = p.x;
+      const prevZ = p.z;
       const moveSpeed = this.getPlayerMoveSpeed(p);
-      let vx = Math.cos(p.angle) * moveSpeed;
-      let vz = Math.sin(p.angle) * moveSpeed;
+      const vx = Math.cos(p.angle) * moveSpeed;
+      const vz = Math.sin(p.angle) * moveSpeed;
 
-      let nx = p.x + vx * dt;
-      let nz = p.z + vz * dt;
-      const dist = Math.hypot(nx, nz);
-
-      if (dist > arenaR || dist > effRadius) {
-        const clampR = Math.min(arenaR, effRadius);
-        const normalX = nx / dist;
-        const normalZ = nz / dist;
-        nx = normalX * clampR;
-        nz = normalZ * clampR;
-
-        const vn = vx * normalX + vz * normalZ;
-        if (vn > 0) {
-          vx -= vn * normalX;
-          vz -= vn * normalZ;
-          const tLenSq = vx * vx + vz * vz;
-
-          // If target is pushing nearly straight into the wall, preserve slide direction along prevAngle
-          const targetIntoWall =
-            p.targetAngle !== null &&
-            Math.cos(p.targetAngle) * normalX + Math.sin(p.targetAngle) * normalZ > 0.7;
-
-          if (tLenSq > 0.05 && !targetIntoWall) {
-            p.angle = Math.atan2(vz, vx);
-          } else {
-            const ccwX = -normalZ;
-            const ccwZ = normalX;
-            const refAngle = targetIntoWall ? prevAngle : (p.targetAngle ?? p.angle);
-            const dot = Math.cos(refAngle) * ccwX + Math.sin(refAngle) * ccwZ;
-            const sign = dot >= 0 ? 1 : -1;
-            p.angle = Math.atan2(ccwZ * sign, ccwX * sign);
-          }
-        }
-      }
+      const clamped = clampAndSlidePolygon(
+        prevX + vx * dt,
+        prevZ + vz * dt,
+        vx,
+        vz,
+        p.angle,
+        prevAngle,
+        p.targetAngle,
+        arenaPoly,
+        wallMargin
+      );
+      const nx = clamped.x;
+      const nz = clamped.z;
+      p.angle = clamped.angle;
 
       p.x = nx;
       p.z = nz;
 
-      const px = this.worldToGrid(nx);
-      const py = this.worldToGrid(nz);
-      const idx = py * GRID_RES + px;
-      const currentOwner = this.ownerGrid[idx];
+      // Sub-step movement when traveling farther than 0.4 * cellSize (e.g. Dash / speed boost)
+      // so no grid cell is skipped and loop closure triggers at the exact owned-turf entry cell.
+      const frameDist = Math.hypot(nx - prevX, nz - prevZ);
+      const subSteps = Math.max(1, Math.min(64, Math.ceil(frameDist / maxSubStepDist)));
 
-      p.inEnemyTerritory = currentOwner !== 0 && currentOwner !== p.id;
-      if (p.inEnemyTerritory) {
-        const ownerEnt = this.players.find((e) => e.id === currentOwner);
-        p.enemyTerritoryColor = ownerEnt ? ownerEnt.skin.base : '#ffffff';
-      }
+      for (let s = 1; s <= subSteps; s++) {
+        const frac = s / subSteps;
+        const sx = prevX + (nx - prevX) * frac;
+        const sz = prevZ + (nz - prevZ) * frac;
+        const px = this.worldToGrid(sx);
+        const py = this.worldToGrid(sz);
+        const idx = py * GRID_RES + px;
+        const currentOwner = this.ownerGrid[idx];
 
-      if (currentOwner === p.id) {
-        p.botHomeX = nx;
-        p.botHomeZ = nz;
-        if (p.trailCells.length > 0) {
-          this.captureLoop(p);
-        } else {
-          // Always clear active trail buffer cleanly when inside owned territory
-          p.trailPoints.length = 0;
+        p.inEnemyTerritory = currentOwner !== 0 && currentOwner !== p.id;
+        if (p.inEnemyTerritory) {
+          const ownerEnt = this.players.find((e) => e.id === currentOwner);
+          p.enemyTerritoryColor = ownerEnt ? ownerEnt.skin.base : '#ffffff';
         }
-      } else {
-        const pts = p.trailPoints;
-        if (pts.length === 0) {
-          pts.push({ x: this.gridToWorld(p.lastPx), z: this.gridToWorld(p.lastPy) });
-          pts.push({ x: nx, z: nz });
-        } else {
-          const lastPt = pts[pts.length - 1];
-          const dSq = (nx - lastPt.x) * (nx - lastPt.x) + (nz - lastPt.z) * (nz - lastPt.z);
-          if (dSq >= 0.25) {
-            pts.push({ x: nx, z: nz });
+
+        if (currentOwner === p.id) {
+          p.botHomeX = sx;
+          p.botHomeZ = sz;
+          if (p.trailCells.length > 0) {
+            // Seal the final segment right up to the owned-territory entry cell before closing
+            this.rasterizeTrailSegment(p, p.lastPx, p.lastPy, px, py);
+            this.captureLoop(p);
+          } else {
+            p.trailPoints.length = 0;
           }
+        } else {
+          const pts = p.trailPoints;
+          if (pts.length === 0) {
+            pts.push({ x: this.gridToWorld(p.lastPx), z: this.gridToWorld(p.lastPy) });
+            pts.push({ x: sx, z: sz });
+          } else {
+            const lastPt = pts[pts.length - 1];
+            const dSq = (sx - lastPt.x) * (sx - lastPt.x) + (sz - lastPt.z) * (sz - lastPt.z);
+            if (dSq >= 0.25) {
+              pts.push({ x: sx, z: sz });
+            }
+          }
+          this.rasterizeTrailSegment(p, p.lastPx, p.lastPy, px, py);
         }
-        this.rasterizeTrailSegment(p, p.lastPx, p.lastPy, px, py);
-      }
 
-      p.lastPx = px;
-      p.lastPy = py;
+        p.lastPx = px;
+        p.lastPy = py;
+      }
 
       this.checkPowerUpPickups(p);
     }
@@ -1371,7 +1392,7 @@ export class PaperEngine {
     // Color Bomb: paint a 20-world-unit radius circle in collector's color
     const cpx = this.worldToGrid(pu.x);
     const cpy = this.worldToGrid(pu.z);
-    const radPx = Math.ceil((COLOR_BOMB_WORLD_RADIUS / (this.arenaRadius * 2)) * (GRID_RES - 1));
+    const radPx = Math.ceil((COLOR_BOMB_WORLD_RADIUS / (this.gridHalfExtent * 2)) * (GRID_RES - 1));
     const rSq = radPx * radPx;
     const minY = Math.max(0, cpy - radPx);
     const maxY = Math.min(GRID_RES - 1, cpy + radPx);
@@ -1663,12 +1684,12 @@ export class PaperEngine {
 
     for (let px = bMinX; px <= bMaxX; px++) {
       const topIdx = bMinY * GRID_RES + px;
-      if (this.arenaMask[topIdx] === 1 && this.ownerGrid[topIdx] !== id) {
+      if (this.ownerGrid[topIdx] !== id) {
         visited[topIdx] = 1;
         queue[tail++] = topIdx;
       }
       const botIdx = bMaxY * GRID_RES + px;
-      if (visited[botIdx] === 0 && this.arenaMask[botIdx] === 1 && this.ownerGrid[botIdx] !== id) {
+      if (visited[botIdx] === 0 && this.ownerGrid[botIdx] !== id) {
         visited[botIdx] = 1;
         queue[tail++] = botIdx;
       }
@@ -1676,16 +1697,12 @@ export class PaperEngine {
 
     for (let py = bMinY + 1; py < bMaxY; py++) {
       const leftIdx = py * GRID_RES + bMinX;
-      if (visited[leftIdx] === 0 && this.arenaMask[leftIdx] === 1 && this.ownerGrid[leftIdx] !== id) {
+      if (visited[leftIdx] === 0 && this.ownerGrid[leftIdx] !== id) {
         visited[leftIdx] = 1;
         queue[tail++] = leftIdx;
       }
       const rightIdx = py * GRID_RES + bMaxX;
-      if (
-        visited[rightIdx] === 0 &&
-        this.arenaMask[rightIdx] === 1 &&
-        this.ownerGrid[rightIdx] !== id
-      ) {
+      if (visited[rightIdx] === 0 && this.ownerGrid[rightIdx] !== id) {
         visited[rightIdx] = 1;
         queue[tail++] = rightIdx;
       }
@@ -1698,28 +1715,28 @@ export class PaperEngine {
 
       if (cx > bMinX) {
         const n = curr - 1;
-        if (visited[n] === 0 && this.arenaMask[n] === 1 && this.ownerGrid[n] !== id) {
+        if (visited[n] === 0 && this.ownerGrid[n] !== id) {
           visited[n] = 1;
           queue[tail++] = n;
         }
       }
       if (cx < bMaxX) {
         const n = curr + 1;
-        if (visited[n] === 0 && this.arenaMask[n] === 1 && this.ownerGrid[n] !== id) {
+        if (visited[n] === 0 && this.ownerGrid[n] !== id) {
           visited[n] = 1;
           queue[tail++] = n;
         }
       }
       if (cy > bMinY) {
         const n = curr - GRID_RES;
-        if (visited[n] === 0 && this.arenaMask[n] === 1 && this.ownerGrid[n] !== id) {
+        if (visited[n] === 0 && this.ownerGrid[n] !== id) {
           visited[n] = 1;
           queue[tail++] = n;
         }
       }
       if (cy < bMaxY) {
         const n = curr + GRID_RES;
-        if (visited[n] === 0 && this.arenaMask[n] === 1 && this.ownerGrid[n] !== id) {
+        if (visited[n] === 0 && this.ownerGrid[n] !== id) {
           visited[n] = 1;
           queue[tail++] = n;
         }
@@ -1824,7 +1841,15 @@ export class PaperEngine {
     reason: 'trail' | 'self' | 'head' | 'wiped'
   ): void {
     if (!victim.alive) return;
-    if (!victim.isBot && this.devInvulnerable) return;
+    if (
+      !victim.isBot &&
+      this.devInvulnerable &&
+      typeof import.meta !== 'undefined' &&
+      typeof import.meta.env !== 'undefined' &&
+      import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true'
+    ) {
+      return;
+    }
     victim.alive = false;
 
     let killCoins = 0;
@@ -1962,6 +1987,7 @@ export class PaperEngine {
       powerUps: this.powerUps,
       territoryCounts: this.territoryCounts,
       arenaRadius: this.arenaRadius,
+      arenaPolygon: this.currentLevel.arenaPolygon,
       botMoveSpeed: this.getPlayerMoveSpeed(bot),
       baseMoveSpeed: PLAYER_SPEED * this.currentLevel.botSpeedMultiplier,
       levelNumber: this.currentLevel.levelNumber,

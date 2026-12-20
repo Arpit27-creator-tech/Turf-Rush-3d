@@ -1,13 +1,12 @@
 import React from 'react';
 import {
   Box,
-  ChevronLeft,
   ChevronRight,
   Coins,
   Crown,
   Gift,
+  Globe,
   HelpCircle,
-  Map as MapIcon,
   Palette,
   Play,
   Settings,
@@ -25,6 +24,11 @@ import {
   type PlayerInventoryState,
 } from '../game/cosmetics';
 import { getLevelConfig } from '../game/levelGenerator';
+import {
+  countConqueredCountries,
+  getCountryByLevelNumber,
+  TOTAL_CONQUEST_COUNTRIES,
+} from '../game/worldConquest';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 
 export type MenuModalType = 'none' | 'level' | 'skin' | 'character' | 'settings' | 'guide';
@@ -35,7 +39,6 @@ interface MainMenuOverlayProps {
   inventory: PlayerInventoryState;
   revealState: CharacterRevealState;
   selectedLevelNumber: number;
-  onSelectLevel: (levelNumber: number) => void;
   onOpenModal: (modal: MenuModalType) => void;
   dailyBonusAvailable: boolean;
   onClaimDailyBonus: () => void;
@@ -50,7 +53,6 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   inventory,
   revealState,
   selectedLevelNumber,
-  onSelectLevel,
   onOpenModal,
   dailyBonusAvailable,
   onClaimDailyBonus,
@@ -63,6 +65,8 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   const activeOwnedChar = getRevealCharacterById(revealState.equippedRevealCharId);
   const nextUnlock = getNextUnlockSummary(revealState, selectedLevelNumber);
   const currentLevel = getLevelConfig(selectedLevelNumber);
+  const currentCountry = getCountryByLevelNumber(selectedLevelNumber);
+  const conqueredCount = countConqueredCountries(inventory.clearedCountries);
   const stars = getLevelStars(inventory.levelStars, currentLevel.levelNumber);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -97,12 +101,12 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             onClick={() => onOpenModal('level')}
             className="paper-pill h-11 px-3.5 rounded-full flex items-center gap-2 text-slate-800 hover:border-sky-300 transition cursor-pointer"
           >
-            <MapIcon className="w-4 h-4 text-sky-600 shrink-0" />
-            <span className="text-xs sm:text-sm font-extrabold truncate max-w-[180px]">
-              Lv.{currentLevel.levelNumber} • {currentLevel.theme.biomeName}
+            <Globe className="w-4 h-4 text-sky-600 shrink-0" />
+            <span className="text-xs sm:text-sm font-extrabold truncate max-w-[200px]">
+              {conqueredCount} / {TOTAL_CONQUEST_COUNTRIES} Conquered
             </span>
             <span className="text-[11px] font-extrabold font-tabular px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
-              {currentLevel.targetCapturePercent}%
+              {currentCountry ? `${currentCountry.flag} ${currentCountry.name}` : currentLevel.title}
             </span>
           </button>
         </div>
@@ -190,53 +194,56 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             />
           </div>
 
-          {/* Quick Level Switcher + Modal Trigger */}
-          <div className="mb-4 rounded-2xl bg-slate-100/90 border border-slate-200 p-2.5 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={selectedLevelNumber <= 1}
-              onClick={() => onSelectLevel(selectedLevelNumber - 1)}
-              aria-label="Previous stage"
-              className="w-10 h-10 rounded-xl bg-slate-200/80 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-800 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+          {/* World Conquest Map Selector */}
+          <button
+            type="button"
+            onClick={() => onOpenModal('level')}
+            className="w-full mb-4 rounded-2xl bg-slate-100/90 hover:bg-white border border-slate-200 hover:border-sky-300 p-3 flex items-center justify-between gap-3 text-left transition cursor-pointer group shadow-xs"
+          >
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center text-white shadow-xs shrink-0">
+              {currentCountry ? (
+                <span className="text-xl leading-none" aria-hidden="true">
+                  {currentCountry.flag}
+                </span>
+              ) : (
+                <Globe className="w-5 h-5" />
+              )}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenModal('level')}
-              className="flex-1 min-w-0 text-left px-2 py-1 rounded-xl hover:bg-white/90 transition cursor-pointer"
-            >
+            <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
                   {currentLevel.title}
                 </span>
-                <span className="text-xs font-extrabold text-amber-500 shrink-0">
-                  {'★'.repeat(stars)}
-                  <span className="text-slate-300">{'★'.repeat(3 - stars)}</span>
+                <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full font-tabular shrink-0">
+                  {conqueredCount}/{TOTAL_CONQUEST_COUNTRIES}
                 </span>
               </div>
-              <div className="text-xs font-bold text-slate-600 truncate mt-0.5">
+              <div className="text-xs font-bold text-slate-600 truncate mt-0.5 flex items-center gap-1.5">
                 <span className="text-sky-600">Goal: {currentLevel.targetCapturePercent}%</span>
-                <span className="mx-1.5 text-slate-400">•</span>
-                <span>{currentLevel.biomeName}</span>
-                <span className="mx-1.5 text-slate-400">•</span>
-                <span style={{ color: currentLevel.modifier.badgeColor }}>
-                  {currentLevel.modifier.label}
+                <span className="text-slate-400">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block"
+                    style={{ backgroundColor: currentLevel.biome.badgeColor }}
+                  />
+                  {currentLevel.biomeName}
                 </span>
+                {stars > 0 && (
+                  <>
+                    <span className="text-slate-400">•</span>
+                    <span className="text-amber-500">{'★'.repeat(stars)}</span>
+                  </>
+                )}
               </div>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              disabled={selectedLevelNumber >= inventory.highestUnlockedLevel}
-              onClick={() => onSelectLevel(selectedLevelNumber + 1)}
-              aria-label="Next stage"
-              className="w-10 h-10 rounded-xl bg-slate-200/80 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-800 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+            <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200/80 group-hover:bg-sky-100 text-slate-700 group-hover:text-sky-700 text-[11px] font-extrabold shrink-0 transition">
+              <Globe className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Map</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </div>
+          </button>
 
           {/* Next Unlockable Character Reveal Bar (Dark-slate focal meter against light card) */}
           {nextUnlock.character ? (

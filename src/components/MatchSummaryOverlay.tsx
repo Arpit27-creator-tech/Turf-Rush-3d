@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Film, Home } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Coins, Film, Home, RotateCcw, Sparkles, Star, Trophy } from 'lucide-react';
+import type { NextUnlockSummary, RevealAdvanceResult } from '../game/characterReveal';
 import type { LevelConfig } from '../game/levelGenerator';
+import type { CountryLevelDef } from '../game/worldConquest';
+import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 
 export interface MatchSummaryData {
   outcome: 'clear' | 'eliminated';
@@ -20,6 +23,9 @@ export interface MatchSummaryData {
 interface MatchSummaryOverlayProps {
   summary: MatchSummaryData;
   accentColor: string;
+  revealProgress?: RevealAdvanceResult | null;
+  nextUnlock?: NextUnlockSummary;
+  nextTargetCountry?: CountryLevelDef | null;
   onContinue: () => void;
   onRevive?: () => Promise<boolean>;
   onBackToMenu: () => void;
@@ -35,13 +41,55 @@ function formatMmSs(totalSeconds: number): string {
 export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
   summary,
   accentColor,
+  revealProgress,
+  nextUnlock,
+  nextTargetCountry,
   onContinue,
   onRevive,
   onBackToMenu,
 }) => {
   const [adBusy, setAdBusy] = useState(false);
+  const isClear = summary.outcome === 'clear';
 
-  // Allow Enter / Space shortcut to activate CONTINUE cleanly (ignoring initial key hold repeats)
+  // Animated earned coin counter (~600ms ease-out count-up on victory)
+  const [animatedCoins, setAnimatedCoins] = useState<number>(() =>
+    isClear && summary.coinsEarned > 0 ? 0 : summary.coinsEarned
+  );
+
+  useEffect(() => {
+    if (!isClear || summary.coinsEarned <= 0) return;
+    let rafId = 0;
+    const start = performance.now();
+    const duration = 600;
+    const target = summary.coinsEarned;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setAnimatedCoins(Math.round(target * eased));
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isClear, summary.coinsEarned]);
+
+  // Animated Next Hero reveal bar ticking from prevPercent -> nextPercent
+  const heroForBar = revealProgress?.character ?? nextUnlock?.character ?? null;
+  const heroStartPct = revealProgress ? revealProgress.prevPercent : (nextUnlock?.revealPercent ?? 100);
+  const heroEndPct = revealProgress ? revealProgress.nextPercent : (nextUnlock?.revealPercent ?? 100);
+  const [barPct, setBarPct] = useState<number>(heroStartPct);
+
+  useEffect(() => {
+    if (heroEndPct === heroStartPct) return;
+    const timer = window.setTimeout(() => {
+      setBarPct(heroEndPct);
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [heroStartPct, heroEndPct]);
+
+  // Keyboard Enter / Space shortcut
   useEffect(() => {
     let armed = false;
     const armTimer = window.setTimeout(() => {
@@ -74,127 +122,245 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
     }
   };
 
-  const isClear = summary.outcome === 'clear';
+  // Country silhouette SVG path & viewBox for Victory banner
+  const countrySvg = useMemo(() => {
+    const poly = summary.level.arenaPolygon;
+    const verts = poly.vertices;
+    if (verts.length < 3) return null;
+    const w = Math.max(10, poly.maxX - poly.minX);
+    const h = Math.max(10, poly.maxZ - poly.minZ);
+    const padX = w * 0.16;
+    const padZ = h * 0.2;
+    const viewBox = `${(poly.minX - padX).toFixed(1)} ${(poly.minZ - padZ).toFixed(1)} ${(w + padX * 2).toFixed(1)} ${(h + padZ * 2).toFixed(1)}`;
+    const d =
+      verts
+        .map((v, idx) => `${idx === 0 ? 'M' : 'L'}${v.x.toFixed(1)},${v.z.toFixed(1)}`)
+        .join('') + 'Z';
+    return {
+      viewBox,
+      d,
+      cx: poly.interiorAnchor.x,
+      cy: poly.interiorAnchor.z,
+      pinScale: Math.max(w, h) / 72,
+    };
+  }, [summary.level.arenaPolygon]);
+
+  const primaryCtaLabel = isClear
+    ? nextTargetCountry
+      ? `NEXT TARGET: ${nextTargetCountry.flag} ${nextTargetCountry.name}`
+      : `NEXT LEVEL (LV.${summary.level.levelNumber + 1})`
+    : 'TRY AGAIN';
 
   return (
-    <div
-      className="fixed inset-0 z-30 flex flex-col items-center justify-center p-4 backdrop-blur-[2px] animate-fade-in"
-      style={{ backgroundColor: 'rgba(12, 18, 20, 0.72)' }}
-    >
-      <div className="w-full max-w-[380px] flex flex-col items-center text-center">
-        {/* Top Center Header: Original Logo/Title + Match Result */}
-        <div className="mb-5">
-          <div className="font-display text-lg font-bold tracking-tight text-white/85 mb-1">
-            TURF<span className="text-sky-400"> RUSH</span>{' '}
-            <span
-              className="inline-block px-1.5 py-0.5 rounded-md text-[11px] font-black text-slate-950 align-middle"
-              style={{ backgroundColor: accentColor }}
-            >
-              3D
-            </span>
-          </div>
-
-          <h2
-            className={`font-display text-4xl sm:text-[42px] font-black uppercase tracking-wider leading-none ${
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
+      <div className="arcade-card w-full max-w-md rounded-3xl p-5 sm:p-6 text-center">
+        {/* Top Outcome Pill */}
+        <div className="flex items-center justify-center gap-2 mb-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-2 text-xs font-extrabold uppercase tracking-wider ${
               isClear
-                ? 'text-transparent bg-clip-text bg-gradient-to-b from-amber-300 via-yellow-200 to-emerald-400 drop-shadow-[0_4px_18px_rgba(34,197,94,0.35)]'
-                : 'text-rose-400 drop-shadow-[0_4px_18px_rgba(244,63,94,0.4)]'
+                ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                : 'bg-rose-100 border-rose-300 text-rose-700'
             }`}
           >
-            {isClear ? 'STAGE CLEAR!' : 'ELIMINATED'}
-          </h2>
-
-          <p className="text-xs font-extrabold uppercase tracking-widest text-slate-300 mt-2">
-            {isClear
-              ? `Level ${summary.level.levelNumber} • ${summary.level.title}`
-              : summary.reason || `Level ${summary.level.levelNumber}`}
-          </p>
+            {isClear ? <Trophy className="w-3.5 h-3.5" /> : null}
+            {isClear ? 'TERRITORY CONQUERED!' : 'ELIMINATED'}
+          </span>
         </div>
 
-        {/* Wide High-Contrast CONTINUE Bar */}
-        <button
-          type="button"
-          onClick={onContinue}
-          className="w-full max-w-[330px] py-3.5 px-6 rounded-2xl font-display font-black text-xl uppercase tracking-[0.14em] text-slate-950 bg-gradient-to-b from-white via-slate-100 to-slate-200 hover:brightness-105 active:scale-[0.98] transition shadow-[0_12px_32px_rgba(0,0,0,0.45)] border-b-4 border-slate-400 cursor-pointer flex items-center justify-center gap-2.5 mb-7"
-        >
-          <span>CONTINUE</span>
-          <kbd className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-900/10 text-[10px] font-extrabold tracking-wider text-slate-700">
-            ENTER
-          </kbd>
-        </button>
+        {/* Country Title & Stars */}
+        <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#0F172A] leading-tight">
+          {summary.level.countryFlag ? `${summary.level.countryFlag} ` : ''}
+          {summary.level.title}
+        </h2>
+        <p className="text-xs font-bold text-slate-500 mt-0.5">
+          {isClear
+            ? `Lv.${summary.level.levelNumber} • ${summary.level.biomeName} • Goal ${summary.level.targetCapturePercent}%`
+            : summary.reason || `Lv.${summary.level.levelNumber} • ${summary.level.biomeName}`}
+        </p>
 
-        {/* Crisp Two-Column Stat Block Centered Below CONTINUE */}
-        <div className="w-full max-w-[330px] rounded-2xl bg-slate-950/55 border border-white/15 px-5 py-4 backdrop-blur-md">
-          <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5 items-baseline">
-            <span className="text-right text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-slate-300">
-              YOUR SCORE:
-            </span>
-            <span className="text-left font-display text-lg sm:text-xl font-bold font-tabular text-white">
-              {summary.scorePercent.toFixed(2)}%
-            </span>
-
-            <span
-              className="text-right text-xs sm:text-[13px] font-extrabold uppercase tracking-wider"
-              style={{ color: summary.isNewBest ? '#22c55e' : '#cbd5e1' }}
+        {/* Victory: Conquered Country Silhouette + Dropping Waving Flag + Stars */}
+        {isClear && countrySvg && (
+          <div className="my-3 flex items-center justify-center gap-4 bg-gradient-to-b from-sky-50 to-sky-100/80 border-2 border-slate-200 rounded-2xl py-2.5 px-4">
+            <svg
+              viewBox={countrySvg.viewBox}
+              className="w-24 h-16 overflow-visible shrink-0"
+              aria-hidden="true"
             >
-              {summary.isNewBest ? 'NEW BEST SCORE:' : 'BEST SCORE:'}
-            </span>
-            <span
-              className="text-left font-display text-lg sm:text-xl font-bold font-tabular"
-              style={{ color: summary.isNewBest ? '#22c55e' : '#ffffff' }}
-            >
-              {summary.bestScorePercent.toFixed(2)}%
-            </span>
+              <path
+                d={countrySvg.d}
+                fill="#22C55E"
+                stroke="#15803D"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+              <g
+                transform={`translate(${countrySvg.cx}, ${countrySvg.cy}) scale(${countrySvg.pinScale})`}
+              >
+                <g className="animate-flag-drop">
+                  <circle cx={0} cy={0} r={2.8} fill="#FFFFFF" stroke="#0F172A" strokeWidth={1.1} />
+                  <line
+                    x1={0}
+                    y1={0}
+                    x2={0}
+                    y2={-16}
+                    stroke="#0F172A"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M0.8,-15.5 Q6,-17.5 11.5,-14.8 Q6,-11.8 0.8,-9.5 Z"
+                    fill="#FACC15"
+                    stroke="#854D0E"
+                    strokeWidth={0.9}
+                    className="animate-flag-wave"
+                  />
+                </g>
+              </g>
+            </svg>
 
-            <span className="text-right text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-slate-300">
-              TIME PLAYED:
-            </span>
-            <span className="text-left font-display text-lg sm:text-xl font-bold font-tabular text-white">
+            <div className="flex flex-col items-start gap-1.5">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3].map((s) => (
+                  <Star
+                    key={s}
+                    className={`w-6 h-6 transition-transform ${
+                      s <= summary.starsEarned
+                        ? 'text-amber-400 fill-amber-400 drop-shadow-xs scale-105'
+                        : 'text-slate-300'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-300 text-amber-800 text-xs font-extrabold font-tabular">
+                <Coins className="w-3.5 h-3.5 text-amber-500" />
+                <span>+{animatedCoins} Coins</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Animated Next Hero Unlock Progress Bar */}
+        {isClear && heroForBar && (
+          <div className="mb-3.5 rounded-2xl bg-slate-900 border-2 border-slate-800 text-white p-3 flex items-center gap-3 text-left shadow-sm">
+            <CharacterSilhouettePreview
+              character={heroForBar}
+              revealPercent={barPct}
+              owned={Boolean(revealProgress?.newlyUnlocked) || barPct >= 100}
+              sizeClass="w-11 h-11"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+                <span className="truncate flex items-center gap-1 text-white">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  {heroForBar.name}
+                </span>
+                {revealProgress?.newlyUnlocked ? (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-extrabold">
+                    UNLOCKED!
+                  </span>
+                ) : (
+                  <span className="text-amber-300 font-tabular shrink-0">{barPct}%</span>
+                )}
+              </div>
+              <div className="h-2 w-full rounded-full bg-white/15 mt-1.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ease-out ${
+                    revealProgress && revealProgress.gainedPercent > 0 ? 'animate-progress-glow' : ''
+                  }`}
+                  style={{
+                    width: `${barPct}%`,
+                    backgroundColor: heroForBar.trueColor,
+                    boxShadow: `0 0 10px ${heroForBar.trueColor}`,
+                  }}
+                />
+              </div>
+              {revealProgress && revealProgress.gainedPercent > 0 && (
+                <div className="text-[10px] font-bold text-emerald-300 mt-1">
+                  +{revealProgress.gainedPercent}% Hero Reveal Progress!
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Crisp Light Stat Grid */}
+        <div className="grid grid-cols-2 gap-2.5 mb-4">
+          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Territory
+            </div>
+            <div className="font-display text-xl font-bold text-slate-900 font-tabular">
+              {summary.scorePercent.toFixed(1)}%
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              {summary.isNewBest ? 'New Best!' : 'Best Score'}
+            </div>
+            <div
+              className="font-display text-xl font-bold font-tabular"
+              style={{ color: summary.isNewBest ? '#16A34A' : accentColor }}
+            >
+              {summary.bestScorePercent.toFixed(1)}%
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Time
+            </div>
+            <div className="font-display text-lg font-bold text-slate-800 font-tabular">
               {formatMmSs(summary.timePlayedSeconds)}
-            </span>
+            </div>
+          </div>
 
-            <span className="text-right text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-slate-300">
-              PLAYERS KILLED:
-            </span>
-            <span className="text-left font-display text-lg sm:text-xl font-bold font-tabular text-white">
+          <div className="rounded-2xl bg-white border-2 border-slate-200 p-2.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Eliminations
+            </div>
+            <div className="font-display text-lg font-bold text-slate-800 font-tabular">
               {summary.killsCount}
-            </span>
-
-            {summary.coinsEarned > 0 && (
-              <>
-                <span className="text-right text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-amber-300">
-                  COINS EARNED:
-                </span>
-                <span className="text-left font-display text-lg sm:text-xl font-bold font-tabular text-amber-300">
-                  +{summary.coinsEarned}
-                </span>
-              </>
-            )}
+            </div>
           </div>
         </div>
 
-        {/* Optional Secondary Actions (Rewarded Extra Life + Main Menu) */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-          {!isClear && summary.canRevive && onRevive && (
-            <button
-              type="button"
-              disabled={adBusy}
-              onClick={handleExtraLife}
-              className="py-2 px-4 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-lg hover:brightness-105 active:scale-95 transition cursor-pointer disabled:opacity-60"
-            >
-              <Film className="w-3.5 h-3.5" />
-              {adBusy ? 'Loading Ad...' : 'Extra Life (Watch Ad)'}
-            </button>
-          )}
-
+        {/* Primary 1-Tap Action + Secondary Buttons */}
+        <div className="flex flex-col gap-2.5">
           <button
             type="button"
-            onClick={onBackToMenu}
-            className="py-2 px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-slate-200 font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 transition cursor-pointer"
+            onClick={onContinue}
+            className="arcade-btn-primary w-full py-3.5 px-5 rounded-2xl font-display font-bold text-lg tracking-wide flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Home className="w-3.5 h-3.5" />
-            Main Menu
+            {!isClear && <RotateCcw className="w-5 h-5" />}
+            <span className="truncate">{primaryCtaLabel}</span>
+            {isClear && <ArrowRight className="w-5 h-5 shrink-0" />}
           </button>
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {!isClear && summary.canRevive && onRevive && (
+              <button
+                type="button"
+                disabled={adBusy}
+                onClick={handleExtraLife}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-300 hover:bg-amber-200 border-2 border-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-[0_3px_0_#D97706] active:translate-y-[2px] active:shadow-none transition cursor-pointer disabled:opacity-60"
+              >
+                <Film className="w-3.5 h-3.5" />
+                {adBusy ? 'Loading Ad...' : 'Extra Life (Ad)'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onBackToMenu}
+              className="arcade-btn-white flex-1 py-2.5 px-4 rounded-xl font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5" />
+              Main Menu
+            </button>
+          </div>
         </div>
       </div>
     </div>

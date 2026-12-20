@@ -17,6 +17,9 @@ export const TERRITORY_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uOwnerTex;
   uniform vec3 uOwnerColors[32];
   uniform float uGridRes;
+  uniform vec2 uRippleCenter;
+  uniform float uRippleProgress;
+  uniform int uRippleOwnerId;
 
   varying vec2 vUv;
 
@@ -124,6 +127,17 @@ export const TERRITORY_FRAGMENT_SHADER = /* glsl */ `
     vec3 slabCol = mix(baseCol, baseCol * 0.54, bevel * 0.86);
     slabCol *= 1.02 - 0.04 * bevel;
 
+    // Brief radial white-tinted capture brightness ripple over ~250ms
+    if (uRippleProgress > 0.0 && uRippleProgress < 1.0 && domId == uRippleOwnerId) {
+      float rippleDist = length(gridUv - uRippleCenter);
+      float waveRadius = uRippleProgress * 0.36;
+      float ringGlow = smoothstep(0.14, 0.0, abs(rippleDist - waveRadius));
+      float innerFlash = smoothstep(waveRadius + 0.06, 0.0, rippleDist) * 0.35;
+      float fade = 1.0 - uRippleProgress;
+      float rippleAmt = clamp((ringGlow * 0.72 + innerFlash) * fade, 0.0, 0.85);
+      slabCol = mix(slabCol, vec3(1.0), rippleAmt);
+    }
+
     vec3 shadowCol = vec3(0.008, 0.014, 0.025);
     vec3 finalCol = (slabCol * edgeAlpha + shadowCol * rawShadow * (1.0 - edgeAlpha)) / max(finalAlpha, 0.0001);
 
@@ -143,6 +157,9 @@ export function createTerritoryShaderMaterial(
       uOwnerTex: { value: ownerDataTexture },
       uOwnerColors: { value: ownerColors },
       uGridRes: { value: gridRes },
+      uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uRippleProgress: { value: 1.0 },
+      uRippleOwnerId: { value: 0 },
     },
     vertexShader: TERRITORY_VERTEX_SHADER,
     fragmentShader: TERRITORY_FRAGMENT_SHADER,

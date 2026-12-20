@@ -74,7 +74,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="paper-card w-full max-w-lg rounded-3xl p-5 sm:p-6 max-h-[88vh] flex flex-col">
+      <div className="arcade-card w-full max-w-lg rounded-3xl p-5 sm:p-6 max-h-[88vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
@@ -83,13 +83,13 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
             ) : (
               <Box className="w-5 h-5 text-sky-600" />
             )}
-            <h2 className="font-display text-2xl font-bold text-slate-900">
+            <h2 className="font-display text-2xl font-bold text-[#0F172A]">
               {mode === 'skin' ? 'Skins & Colors' : 'Characters & Loadout'}
             </h2>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-sm font-extrabold font-tabular">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border-2 border-amber-300 text-amber-800 text-sm font-extrabold font-tabular shadow-[0_2px_0_#FCD34D]">
               <Coins className="w-4 h-4 text-amber-500" />
               {inventory.coins}
             </div>
@@ -101,7 +101,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                 onClose();
               }}
               aria-label="Close modal"
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition"
+              className="arcade-btn-white w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -110,7 +110,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
 
         {/* Sub-tabs in Character mode */}
         {mode === 'character' && (
-          <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-slate-100 mb-4">
+          <div className="grid grid-cols-4 gap-2 mb-4">
             {([
               ['reveal', 'Heroes'],
               ['mesh', '3D Shape'],
@@ -124,10 +124,10 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                   soundEngine.playUiClick();
                   setCharTab(key);
                 }}
-                className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer ${
+                className={`py-2 rounded-xl border-2 text-[11px] sm:text-xs font-extrabold active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
                   charTab === key
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-sky-500 text-white border-sky-600 shadow-[0_3px_0_#0369A1]'
+                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-[0_3px_0_#CBD5E1]'
                 }`}
               >
                 {label}

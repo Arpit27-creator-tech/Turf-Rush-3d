@@ -28,6 +28,7 @@ import {
 } from '../game/PaperEngine';
 import { POWERUP_CATALOG } from '../game/powerups';
 import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
+import { useCompactViewport, useTouchDevice } from '../hooks/useTouchDevice';
 import { ArcadeActionMedallion } from './ArcadeActionMedallion';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 import { Minimap } from './Minimap';
@@ -109,12 +110,19 @@ export const GameHud: React.FC<GameHudProps> = ({
       ? ((DUNE_SANDSTORM_COOLDOWN - sandstormCooldown) / DUNE_SANDSTORM_COOLDOWN) * 100
       : 100;
 
-  const isTouchDevice = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const fine = window.matchMedia?.('(pointer: fine)').matches ?? false;
-    return coarse || ('ontouchstart' in window && !fine);
-  }, []);
+  const isTouchDevice = useTouchDevice();
+  const isCompactMobile = useCompactViewport(767, 500);
+
+  const visibleLeaderboard = useMemo(() => {
+    const rows = hud.leaderboard.map((row, idx) => ({ row, rank: idx + 1 }));
+    if (!isCompactMobile || rows.length <= 3) return rows;
+    const top3 = rows.slice(0, 3);
+    const playerEntry = rows.find((item) => item.row.isPlayer);
+    if (playerEntry && playerEntry.rank > 3) {
+      return [...top3, playerEntry];
+    }
+    return top3;
+  }, [hud.leaderboard, isCompactMobile]);
 
   const [dashKeyPressed, setDashKeyPressed] = useState(false);
   const [abilityKeyPressed, setAbilityKeyPressed] = useState(false);
@@ -154,7 +162,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const dashRemaining = dashActive ? hud.activePowerUps.dash : hud.activePowerUps.dashCooldown;
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col justify-between">
+    <div className="fixed inset-0 z-20 pointer-events-none hud-safe-frame flex flex-col justify-between">
       {/* Floating +3.8% capture popups */}
       {capturePopups.map((pop) => (
         <div
@@ -173,16 +181,30 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Top Row: Top-Left Progress & Reveal Card | Top-Center Banners | Top-Right Controls & Leaderboard */}
       <div className="flex items-start justify-between gap-3">
         {/* Top-left: Level name & target % progress bar, coins, character reveal card, active power-ups */}
-        <div className="flex flex-col gap-2 max-w-[245px] sm:max-w-[275px]">
+        <div
+          className={`flex flex-col ${
+            isCompactMobile
+              ? 'gap-1.5 max-w-[205px]'
+              : 'gap-2 max-w-[245px] sm:max-w-[275px]'
+          }`}
+        >
           <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="hud-glass rounded-2xl px-3 py-2 flex items-center gap-2.5 flex-1 min-w-[152px]">
+            <div
+              className={`hud-glass rounded-2xl flex items-center gap-2 flex-1 ${
+                isCompactMobile ? 'px-2.5 py-1.5 min-w-[132px]' : 'px-3 py-2 min-w-[152px] gap-2.5'
+              }`}
+            >
               <span
                 className="w-3.5 h-3.5 rounded-md shadow-xs ring-1 ring-white/25 shrink-0"
                 style={{ backgroundColor: playerColor }}
               />
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-display font-bold text-lg sm:text-xl text-white font-tabular leading-none">
+                  <span
+                    className={`font-display font-bold text-white font-tabular leading-none ${
+                      isCompactMobile ? 'text-base' : 'text-lg sm:text-xl'
+                    }`}
+                  >
                     {hud.playerPercent.toFixed(1)}%
                   </span>
                   {!hud.endlessMode ? (
@@ -240,50 +262,65 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           </div>
 
-          {/* Compact Next-Unlock Character Reveal Card (0% Silhouette -> 100% True Color) */}
+          {/* Compact Next-Unlock Character Reveal Card (collapses to compact icon badge on mobile) */}
           {nextUnlockChar ? (
-            <div className="hud-glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5">
-              <CharacterSilhouettePreview
-                character={nextUnlockChar}
-                revealPercent={nextUnlockPercent}
-                owned={false}
-                sizeClass="w-9 h-9"
-              />
-              <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
-                  <div className="flex items-center gap-1 min-w-0 text-white">
-                    <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
-                    <span className="truncate">{nextUnlockChar.name}</span>
-                    <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                      Lv.{nextUnlockChar.startLevel}–{nextUnlockChar.endLevel}
+            isCompactMobile ? (
+              <div className="hud-glass rounded-xl px-2 py-1 inline-flex items-center gap-1.5 self-start">
+                <CharacterSilhouettePreview
+                  character={nextUnlockChar}
+                  revealPercent={nextUnlockPercent}
+                  owned={false}
+                  sizeClass="w-6 h-6"
+                />
+                <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="text-[10px] font-extrabold font-tabular text-amber-300">
+                  {nextUnlockPercent}%
+                </span>
+              </div>
+            ) : (
+              <div className="hud-glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5">
+                <CharacterSilhouettePreview
+                  character={nextUnlockChar}
+                  revealPercent={nextUnlockPercent}
+                  owned={false}
+                  sizeClass="w-9 h-9"
+                />
+                <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                    <div className="flex items-center gap-1 min-w-0 text-white">
+                      <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span className="truncate">{nextUnlockChar.name}</span>
+                      <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                        Lv.{nextUnlockChar.startLevel}–{nextUnlockChar.endLevel}
+                      </span>
+                    </div>
+                    <span className="font-tabular text-amber-300 shrink-0">
+                      {nextUnlockPercent}%
                     </span>
                   </div>
-                  <span className="font-tabular text-amber-300 shrink-0">
-                    {nextUnlockPercent}%
-                  </span>
-                </div>
-                <div
-                  className="grid grid-cols-10 gap-0.5"
-                  aria-label={`Next unlock ${nextUnlockChar.name} reveal ${nextUnlockPercent}%`}
-                >
-                  {Array.from({ length: 10 }, (_, idx) => {
-                    const filled = idx < revealedSteps;
-                    return (
-                      <span
-                        key={idx}
-                        className="h-1.5 rounded-full transition-colors duration-200"
-                        style={{
-                          backgroundColor: filled
-                            ? nextUnlockChar.trueColor
-                            : 'rgba(255, 255, 255, 0.14)',
-                        }}
-                      />
-                    );
-                  })}
+                  <div
+                    className="grid grid-cols-10 gap-0.5"
+                    aria-label={`Next unlock ${nextUnlockChar.name} reveal ${nextUnlockPercent}%`}
+                  >
+                    {Array.from({ length: 10 }, (_, idx) => {
+                      const filled = idx < revealedSteps;
+                      return (
+                        <span
+                          key={idx}
+                          className="h-1.5 rounded-full transition-colors duration-200"
+                          style={{
+                            backgroundColor: filled
+                              ? nextUnlockChar.trueColor
+                              : 'rgba(255, 255, 255, 0.14)',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
+            )
+          ) : !isCompactMobile ? (
             <div className="hud-glass rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-300">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -291,7 +328,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </span>
               <span className="font-tabular">100%</span>
             </div>
-          )}
+          ) : null}
 
           {/* Active Power-Up Timer Pills */}
           <div className="flex flex-col gap-1 max-w-[210px]">
@@ -436,15 +473,17 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         </div>
 
-        {/* Centered transient callout banners (non-blocking) */}
-        <div className="hidden sm:flex flex-col items-center gap-1.5 max-w-xs pt-1">
-          {killBanners.map((b) => (
+        {/* Centered transient callout banners (non-blocking, compact at top center) */}
+        <div className="flex flex-col items-center gap-1 max-w-[200px] sm:max-w-xs pt-0.5 pointer-events-none">
+          {(isCompactMobile ? killBanners.slice(-2) : killBanners).map((b) => (
             <div
               key={b.id}
-              className="hud-glass rounded-full px-4 py-1.5 text-xs font-extrabold text-white flex items-center gap-2 shadow-md"
+              className={`hud-glass rounded-full font-extrabold text-white flex items-center gap-1.5 shadow-md ${
+                isCompactMobile ? 'px-2.5 py-1 text-[10px]' : 'px-4 py-1.5 text-xs gap-2'
+              }`}
             >
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/40"
+                className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 ring-1 ring-white/40"
                 style={{ backgroundColor: b.color }}
               />
               <span className="truncate">{b.text}</span>
@@ -452,14 +491,14 @@ export const GameHud: React.FC<GameHudProps> = ({
           ))}
         </div>
 
-        {/* Top-right: Settings & Sound Mute icon buttons above compact Top-5 Leaderboard */}
-        <div className="flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2 pointer-events-auto">
+        {/* Top-right: Settings & Sound Mute icon buttons above compact Leaderboard */}
+        <div className="flex flex-col items-end gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              className="hud-glass h-10 w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+              className="hud-glass h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
             >
               {muted ? (
                 <VolumeX className="w-4 h-4 text-rose-400" />
@@ -471,20 +510,26 @@ export const GameHud: React.FC<GameHudProps> = ({
               type="button"
               onClick={onOpenSettings}
               aria-label="Open settings"
-              className="hud-glass h-10 w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
+              className="hud-glass h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center text-white hover:border-white/30 transition cursor-pointer"
             >
               <Settings className="w-4 h-4 text-slate-100" />
             </button>
           </div>
 
-          <div className="hud-glass rounded-2xl p-2 w-[170px] sm:w-[214px]">
+          <div
+            className={`hud-glass rounded-2xl ${
+              isCompactMobile ? 'p-1.5 w-[150px]' : 'p-2 w-[170px] sm:w-[214px]'
+            }`}
+          >
             <div className="flex flex-col gap-1">
-              {hud.leaderboard.map((row, idx) => {
+              {visibleLeaderboard.map(({ row, rank }) => {
                 const barPct = Math.min(100, Math.max(8, row.percent * 3.2));
                 return (
                   <div
                     key={row.id}
-                    className={`relative overflow-hidden rounded-xl px-2 py-1 text-xs flex items-center justify-between gap-2 ${
+                    className={`relative overflow-hidden rounded-xl flex items-center justify-between gap-1.5 ${
+                      isCompactMobile ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs gap-2'
+                    } ${
                       row.isPlayer
                         ? 'ring-1 ring-amber-400/80 bg-white/10 font-extrabold'
                         : 'font-bold'
@@ -497,12 +542,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                         backgroundColor: row.color,
                       }}
                     />
-                    <div className="relative flex items-center gap-1.5 min-w-0">
-                      {idx === 0 ? (
+                    <div className="relative flex items-center gap-1 sm:gap-1.5 min-w-0">
+                      {rank === 1 ? (
                         <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
                       ) : (
                         <span className="w-3.5 text-center text-[10px] text-slate-400 font-tabular shrink-0">
-                          {idx + 1}
+                          {rank}
                         </span>
                       )}
                       <span
@@ -522,38 +567,72 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
-      {/* Mobile transient callout banners centered above bottom bar */}
-      {killBanners.length > 0 && (
-        <div className="sm:hidden flex flex-col items-center gap-1 pointer-events-none">
-          {killBanners.slice(-2).map((b) => (
-            <div
-              key={b.id}
-              className="hud-glass rounded-full px-3.5 py-1 text-[11px] font-extrabold text-white flex items-center gap-1.5"
-            >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: b.color }}
-              />
-              <span className="truncate max-w-[220px]">{b.text}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* Bottom Row: Circular Minimap (Bottom-Left) + Circular Arcade Action Medallions */}
-      <div className="relative flex items-end justify-between gap-3 pb-safe-hud">
+      <div className="relative flex items-end justify-between gap-3">
         <div className="shrink-0">
           <Minimap engineRef={engineRef} />
         </div>
 
-        {/* Bottom Action Medallions: Centered on desktop with keycaps, bottom-right thumb cluster on touch */}
+        {/* Bottom Action Medallions: Centered on desktop with keycaps, bottom-right thumb arc on touch */}
         <div
-          className={`pointer-events-auto flex items-center gap-4 ${
+          className={`pointer-events-auto flex items-end gap-3.5 ${
             isTouchDevice
-              ? 'justify-end pb-1 pr-1'
+              ? 'justify-end pb-0.5 pr-0.5'
               : 'sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:bottom-1 justify-end pb-2'
           }`}
         >
+          <div className={isTouchDevice && hasHeroAbility ? '-translate-y-2.5' : ''}>
+            {hasHeroAbility && isTouchDevice && (
+              <ArcadeActionMedallion
+                variant={
+                  hud.isCamelEquipped ? 'sandstorm' : hud.isYetiEquipped ? 'veil' : 'shock'
+                }
+                label={
+                  hud.isCamelEquipped ? 'SANDSTORM' : hud.isYetiEquipped ? 'VEIL' : 'SHOCK'
+                }
+                keycap="E"
+                ariaLabel={
+                  hud.isCamelEquipped
+                    ? 'Trigger Sandstorm'
+                    : hud.isYetiEquipped
+                      ? 'Trigger Glacial Veil'
+                      : 'Trigger Thunder Shock'
+                }
+                ready={
+                  hud.isCamelEquipped
+                    ? sandstormReady
+                    : hud.isYetiEquipped
+                      ? veilReady
+                      : shockReady
+                }
+                active={
+                  hud.isCamelEquipped ? sandstormActive : hud.isYetiEquipped ? veilActive : false
+                }
+                progressPct={
+                  hud.isCamelEquipped
+                    ? sandstormProgressPct
+                    : hud.isYetiEquipped
+                      ? veilProgressPct
+                      : shockProgressPct
+                }
+                remainingSeconds={
+                  hud.isCamelEquipped
+                    ? sandstormActive
+                      ? hud.activePowerUps.sandstorm
+                      : sandstormCooldown
+                    : hud.isYetiEquipped
+                      ? veilActive
+                        ? hud.activePowerUps.veil
+                        : veilCooldown
+                      : shockCooldown
+                }
+                pressed={abilityKeyPressed}
+                showKeycap={false}
+                onTrigger={onTriggerAbility}
+              />
+            )}
+          </div>
+
           <ArcadeActionMedallion
             variant="dash"
             label="DASH"
@@ -568,7 +647,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             onTrigger={onTriggerDash}
           />
 
-          {hasHeroAbility && (
+          {hasHeroAbility && !isTouchDevice && (
             <ArcadeActionMedallion
               variant={
                 hud.isCamelEquipped ? 'sandstorm' : hud.isYetiEquipped ? 'veil' : 'shock'
@@ -613,13 +692,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                     : shockCooldown
               }
               pressed={abilityKeyPressed}
-              showKeycap={!isTouchDevice}
+              showKeycap={true}
               onTrigger={onTriggerAbility}
             />
           )}
         </div>
 
-        <div className="hidden sm:block w-[106px] shrink-0" />
+        {!isTouchDevice && <div className="hidden sm:block w-[106px] shrink-0" />}
       </div>
     </div>
   );

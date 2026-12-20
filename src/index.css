@@ -16,8 +16,10 @@
     overflow: hidden;
     background-color: #e8ecf2;
     touch-action: none;
+    overscroll-behavior: none;
     -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
   }
 }
 
@@ -30,13 +32,54 @@
 }
 
 .paper-card {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  color: #0f172a;
   box-shadow:
-    0 18px 45px rgba(15, 23, 42, 0.12),
-    0 4px 12px rgba(15, 23, 42, 0.06);
+    0 22px 55px rgba(15, 23, 42, 0.22),
+    0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.arcade-card {
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  color: #0f172a;
+  box-shadow:
+    0 22px 55px rgba(15, 23, 42, 0.22),
+    0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.arcade-btn-white {
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 3px 0 #cbd5e1;
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 140ms ease;
+}
+
+.arcade-btn-white:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.arcade-btn-white:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.arcade-btn-primary {
+  background: linear-gradient(90deg, #10b981 0%, #14b8a6 50%, #0ea5e9 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #047857;
+  transition: transform 100ms ease, box-shadow 100ms ease, filter 140ms ease;
+}
+
+.arcade-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.arcade-btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #047857;
 }
 
 .paper-pill {
@@ -151,4 +194,146 @@
 
 .pb-safe-hud {
   padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+}
+
+.hud-safe-frame {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+@media (min-width: 640px) and (min-height: 501px) {
+  .hud-safe-frame {
+    padding-top: max(1.25rem, env(safe-area-inset-top));
+    padding-right: max(1.25rem, env(safe-area-inset-right));
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    padding-left: max(1.25rem, env(safe-area-inset-left));
+  }
+}
+
+.minimap-canvas {
+  width: 8rem;
+  height: 8rem;
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+  .minimap-canvas {
+    width: 5rem;
+    height: 5rem;
+  }
+
+  .arcade-medallion {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+.world-conquest-backdrop {
+  padding: 1rem;
+}
+
+.world-conquest-modal {
+  width: 100%;
+  max-width: 64rem;
+  height: 88vh;
+  max-height: 780px;
+  border-radius: 1.5rem;
+}
+
+@media (max-width: 768px), (max-height: 560px) {
+  .world-conquest-backdrop {
+    padding: 0;
+  }
+
+  .world-conquest-modal {
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-width: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes mapPulseRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.animate-map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mapPulseRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes flagWave {
+  0%,
+  100% {
+    transform: skewY(0deg) scaleX(1);
+  }
+  50% {
+    transform: skewY(-6deg) scaleX(0.92);
+  }
+}
+
+.animate-flag-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: flagWave 1.6s ease-in-out infinite;
+}
+
+@keyframes flagDropBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-flag-drop {
+  animation: flagDropBounce 0.55s cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+}
+
+@keyframes progressGlowFlash {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.38) drop-shadow(0 0 8px rgba(255, 255, 255, 0.85));
+  }
+}
+
+.animate-progress-glow {
+  animation: progressGlowFlash 0.65s ease-out 0.2s 1;
 }
