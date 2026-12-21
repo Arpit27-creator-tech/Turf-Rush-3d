@@ -3824,13 +3824,13 @@ export class PaperRenderer {
       const dx = headX - coords[0];
       const dz = headZ - coords[2];
       const d2 = dx * dx + dz * dz;
-      if (d2 > 36) {
+      if (!Number.isFinite(d2) || d2 > 16) {
         // Respawn/teleport reset so wake never stretches across the map
         coords[0] = headX;
         coords[1] = headY;
         coords[2] = headZ;
         vis.tailStreakCount = 1;
-      } else if (d2 >= 0.16) {
+      } else if (d2 >= 0.09) {
         const moveCount = Math.min(vis.tailStreakCount, TAIL_STREAK_PTS - 1);
         for (let i = moveCount; i >= 1; i--) {
           const dst = i * 3;
@@ -3843,10 +3843,6 @@ export class PaperRenderer {
         coords[1] = headY;
         coords[2] = headZ;
         vis.tailStreakCount = Math.min(TAIL_STREAK_PTS, vis.tailStreakCount + 1);
-      } else {
-        coords[0] = headX;
-        coords[1] = headY;
-        coords[2] = headZ;
       }
     }
 
