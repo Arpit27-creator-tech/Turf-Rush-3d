@@ -30,6 +30,10 @@ export const REDEEM_CODES: Record<string, Reward> = {
     unlockHero: 'volt-spark',
     label: 'Volt Spark Hero + 1,000 Coins',
   },
+  '1000COINS': {
+    coins: 1000,
+    label: '1,000 Coins',
+  },
 };
 
 function readRedeemedCodes(): string[] {
