@@ -322,7 +322,6 @@ export function App() {
   const handleGrantRedeemReward = useCallback(
     (reward: Reward) => {
       soundFx.unlock();
-      soundFx.playVictoryFanfare();
 
       let nextReveal = revealStateRef.current;
       if (reward.unlockHero) {

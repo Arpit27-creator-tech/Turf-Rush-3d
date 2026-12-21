@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { soundFx } from '../audio/soundFx';
 
 export interface UnlockCelebrationData {
@@ -16,6 +16,11 @@ interface UnlockCelebrationProps {
 const SPARK_COLORS = ['#FACC15', '#38BDF8', '#FDE047', '#E2E8F0', '#FB923C'];
 
 export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onClose }) => {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   const sparks = useMemo(
     () =>
       Array.from({ length: 14 }, (_, idx) => {
@@ -37,10 +42,10 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
     soundFx.playVictoryFanfare();
 
     const timer = window.setTimeout(() => {
-      onClose();
+      onCloseRef.current();
     }, 3800);
     return () => window.clearTimeout(timer);
-  }, [onClose]);
+  }, []);
 
   const badgeIcon =
     data.icon ?? (data.kind === 'hero' ? '⚡' : data.kind === 'coins' ? '🪙' : '✨');
