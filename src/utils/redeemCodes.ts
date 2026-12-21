@@ -25,6 +25,11 @@ export const REDEEM_CODES: Record<string, Reward> = {
     label: '1,000 Coins',
     expiresAt: '2027-01-31',
   },
+  PIKACHU1000: {
+    coins: 1000,
+    unlockHero: 'volt-spark',
+    label: 'Volt Spark Hero + 1,000 Coins',
+  },
 };
 
 function readRedeemedCodes(): string[] {
