@@ -78,6 +78,14 @@ export const DUNE_SANDSTORM_SLOW_DURATION = 2.2; // seconds caught enemies are s
 export const MAX_FOLLOW_TROPHIES = 16; // max pooled mini-bot followers behind player
 export const FOLLOWER_SPACING_DIST = 2.8; // spacing along breadcrumb trail (world units)
 export const FIXED_DT = 1 / 60;
+export const COMBO_DECAY_DURATION = 6.0; // rolling combo decay window in seconds
+
+export function getComboCoinMultiplier(comboCount: number): number {
+  if (comboCount >= 4) return 3;
+  if (comboCount === 3) return 2;
+  if (comboCount === 2) return 1.5;
+  return 1;
+}
 
 interface BotPalette {
   id: string;
@@ -265,6 +273,9 @@ export type PaperEvent =
     }
   | {
       type: 'level_clear';
+      playerId: number;
+      sweepOriginX: number;
+      sweepOriginZ: number;
       levelNumber: number;
       levelTitle: string;
       percent: number;
@@ -273,6 +284,7 @@ export type PaperEvent =
       rewardCoins: number;
       coinsEarnedRun: number;
       survivalTime: number;
+      biggestStealPercent: number;
     }
   | {
       type: 'player_died';
@@ -280,6 +292,7 @@ export type PaperEvent =
       kills: number;
       survivalTime: number;
       coinsEarned: number;
+      biggestStealPercent: number;
       reason: string;
     };
 
@@ -301,6 +314,9 @@ export interface PaperHudSnapshot {
   roundKills: number;
   coinsEarnedRun: number;
   survivalTime: number;
+  comboCount: number;
+  comboTimer: number;
+  comboMultiplier: number;
   isVoltEquipped: boolean;
   isYetiEquipped: boolean;
   isCamelEquipped: boolean;
@@ -371,6 +387,7 @@ export class PaperEngine {
 
   private comboCount = 0;
   private comboTimer = 0;
+  private biggestStealPercent = 0;
   private coinsEarnedRun = 0;
   private matchElapsedSeconds = 0;
   private matchPeakPercent = 0;
@@ -477,6 +494,7 @@ export class PaperEngine {
     this.playerEntity = null;
     this.comboCount = 0;
     this.comboTimer = 0;
+    this.biggestStealPercent = 0;
     this.coinsEarnedRun = 0;
     this.savedTerritoryPixels = [];
     this.hasRevivedThisRun = false;
@@ -1638,6 +1656,7 @@ export class PaperEngine {
       if (this.trailGrid[idx] === id) {
         this.trailGrid[idx] = 0;
       }
+      if (this.arenaMask[idx] === 0) continue;
       const prevOwner = this.ownerGrid[idx];
       if (prevOwner !== id) {
         if (prevOwner > 0) this.territoryCounts[prevOwner]--;
@@ -1788,12 +1807,16 @@ export class PaperEngine {
     let coinsEarned = 0;
     let combo = 1;
     if (!player.isBot && percentGained >= 0.05) {
+      if (percentGained > this.biggestStealPercent) {
+        this.biggestStealPercent = percentGained;
+      }
       this.comboCount = this.comboTimer > 0 ? this.comboCount + 1 : 1;
-      this.comboTimer = 4.0;
+      this.comboTimer = COMBO_DECAY_DURATION;
       combo = this.comboCount;
+      const comboMult = getComboCoinMultiplier(combo);
       const magnetMult = player.magnetTimer > 0 ? 2 : 1;
       coinsEarned = Math.floor(
-        percentGained * 3.0 * this.currentLevel.coinMultiplier * magnetMult
+        percentGained * 3.0 * this.currentLevel.coinMultiplier * magnetMult * comboMult
       );
       if (coinsEarned > 0) this.coinsEarnedRun += coinsEarned;
     }
@@ -1836,6 +1859,9 @@ export class PaperEngine {
           : 1;
     this.events.push({
       type: 'level_clear',
+      playerId: player.id,
+      sweepOriginX: player.x,
+      sweepOriginZ: player.z,
       levelNumber: this.currentLevel.levelNumber,
       levelTitle: this.currentLevel.title,
       percent: totalPct,
@@ -1844,6 +1870,7 @@ export class PaperEngine {
       rewardCoins: this.currentLevel.clearRewardCoins,
       coinsEarnedRun: this.coinsEarnedRun,
       survivalTime: this.matchElapsedSeconds,
+      biggestStealPercent: this.biggestStealPercent,
     });
   }
 
@@ -1900,6 +1927,8 @@ export class PaperEngine {
     const percent = victim.isBot ? rawPercent : Math.max(rawPercent, this.matchPeakPercent);
 
     if (!victim.isBot) {
+      this.comboCount = 0;
+      this.comboTimer = 0;
       this.miniFollowers.length = 0;
       this.playerBreadcrumbs.length = 0;
       this.playerBreadcrumbDist = 0;
@@ -1945,6 +1974,7 @@ export class PaperEngine {
         kills: victim.kills,
         survivalTime,
         coinsEarned: this.coinsEarnedRun,
+        biggestStealPercent: this.biggestStealPercent,
         reason: deathReason,
       });
     } else {
@@ -1985,6 +2015,18 @@ export class PaperEngine {
     victim.trailCells.length = 0;
     victim.trailPoints.length = 0;
     this.territoryVersion++;
+
+    if (
+      this.phase === 'playing' &&
+      !this.endlessMode &&
+      killer &&
+      !killer.isBot &&
+      killer.alive &&
+      !this.players.some((b) => b.isBot && b.alive)
+    ) {
+      const pct = (this.territoryCounts[killer.id] / this.totalPlayablePixels) * 100;
+      this.completeStageForPlayer(killer, pct);
+    }
   }
 
   private updateBotAI(bot: PaperPlayer, dt: number): void {
@@ -2083,6 +2125,9 @@ export class PaperEngine {
       roundKills: p ? p.kills : 0,
       coinsEarnedRun: this.coinsEarnedRun,
       survivalTime: this.matchElapsedSeconds,
+      comboCount: this.comboCount,
+      comboTimer: this.comboTimer,
+      comboMultiplier: getComboCoinMultiplier(this.comboCount),
       isVoltEquipped: p ? p.meshKind === 'volt' : false,
       isYetiEquipped: p ? p.meshKind === 'yeti' : false,
       isCamelEquipped: p ? p.meshKind === 'camel' : false,

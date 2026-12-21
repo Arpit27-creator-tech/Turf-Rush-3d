@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { RevealCharacterDef } from '../game/characterReveal';
 import {
+  COMBO_DECAY_DURATION,
   DASH_COOLDOWN,
   DASH_DURATION,
   DUNE_SANDSTORM_COOLDOWN,
@@ -127,16 +128,17 @@ export const GameHud: React.FC<GameHudProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.ctrlKey || e.metaKey) return;
       if (e.code === 'Space') {
         setDashKeyPressed(true);
-      } else if (e.key.toLowerCase() === 'e') {
+      } else if (e.code === 'KeyE') {
         setAbilityKeyPressed(true);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         setDashKeyPressed(false);
-      } else if (e.key.toLowerCase() === 'e') {
+      } else if (e.code === 'KeyE') {
         setAbilityKeyPressed(false);
       }
     };
@@ -159,18 +161,27 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div className="fixed inset-0 z-20 w-screen max-w-[100vw] overflow-hidden pointer-events-none hud-safe-frame flex flex-col justify-between">
-      {/* Floating +3.8% capture popups */}
+      {/* Floating +3.8% & +coins capture popups */}
       {capturePopups.map((pop) => (
         <div
           key={pop.id}
-          className="fixed z-25 pointer-events-none font-display font-bold text-xl sm:text-2xl drop-shadow-[0_2px_8px_rgba(2,6,23,0.75)] animate-capture-popup"
+          className="fixed z-25 pointer-events-none flex flex-col items-center animate-capture-popup"
           style={{
             left: pop.screenX,
             top: pop.screenY,
-            color: pop.color,
           }}
         >
-          {pop.text}
+          <span
+            className="font-display font-bold text-xl sm:text-2xl drop-shadow-[0_2px_8px_rgba(2,6,23,0.75)]"
+            style={{ color: pop.color }}
+          >
+            {pop.text}
+          </span>
+          {pop.coinsEarned !== undefined && pop.coinsEarned > 0 && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-slate-950/75 border border-amber-400/50 text-amber-300 font-extrabold text-[10px] font-tabular shadow-xs">
+              <Coins className="w-2.5 h-2.5 text-amber-400" />+{pop.coinsEarned}
+            </span>
+          )}
         </div>
       ))}
 
@@ -420,6 +431,29 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ) : null}
               </>
             )}
+
+          {/* Loop Combo Multiplier Pill (visible only when comboCount >= 2) */}
+          {hud.comboCount >= 2 && hud.comboTimer > 0 && (
+            <div
+              className={`hud-glass rounded-xl px-2.5 py-1 inline-flex flex-col gap-0.5 self-start border-amber-400/60 ${
+                hud.comboTimer <= 2.2 ? 'animate-pulse' : ''
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-extrabold text-amber-300 font-tabular">
+                <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                <span>COMBO x{hud.comboMultiplier}</span>
+                <span className="text-[9px] text-white/75">({hud.comboCount})</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-75"
+                  style={{
+                    width: `${Math.min(100, (hud.comboTimer / COMBO_DECAY_DURATION) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Active Power-Up Timer Pills */}
           <div className="flex flex-col gap-1 max-w-[210px]">

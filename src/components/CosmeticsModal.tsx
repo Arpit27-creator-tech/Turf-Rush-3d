@@ -73,8 +73,8 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="arcade-card w-full max-w-lg rounded-3xl p-5 sm:p-6 max-h-[88vh] flex flex-col">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-slate-900/45 backdrop-blur-xs">
+      <div className="arcade-card w-full max-w-lg rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 max-h-[calc(100dvh-16px)] sm:max-h-[88vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
@@ -114,7 +114,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
             {([
               ['reveal', 'Heroes'],
               ['mesh', '3D Shape'],
-              ['trail', 'Trail'],
+              ['trail', 'Trails'],
               ['topper', 'Topper'],
             ] as const).map(([key, label]) => (
               <button
@@ -316,16 +316,16 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                         )}
                       </div>
                     ) : item.category === 'trail' ? (
-                      <div className="w-11 h-11 rounded-xl shrink-0 bg-slate-100 border border-slate-200 flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-xl shrink-0 bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
                         <span
-                          className={`w-7 h-2.5 rounded-full ${
-                            item.kind === 'pixel'
-                              ? 'bg-sky-500 border-2 border-dashed border-white'
-                              : item.kind === 'neon'
-                                ? 'bg-cyan-400 shadow-[0_0_10px_#22d3ee]'
-                                : item.kind === 'pulse'
-                                  ? 'bg-indigo-500 animate-pulse'
-                                  : 'bg-emerald-400'
+                          className={`w-8 h-3 rounded-full border ${
+                            item.kind === 'checker'
+                              ? 'border-slate-700 bg-[repeating-linear-gradient(90deg,#1e293b_0_4px,#ffffff_4px_8px)]'
+                              : item.kind === 'frost'
+                                ? 'border-sky-300 bg-gradient-to-r from-sky-200 via-white to-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
+                                : item.kind === 'gold_glow'
+                                  ? 'border-amber-500 bg-gradient-to-r from-amber-400 via-yellow-100 to-amber-500 shadow-[0_0_10px_rgba(250,204,21,0.85)]'
+                                  : 'border-emerald-500 bg-gradient-to-r from-emerald-400 via-white/85 to-emerald-400'
                           }`}
                         />
                       </div>

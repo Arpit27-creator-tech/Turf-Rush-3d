@@ -30,6 +30,7 @@ import {
   TOTAL_CONQUEST_COUNTRIES,
 } from '../game/worldConquest';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
+import { useIsCompactMobile } from '../hooks/useTouchDevice';
 
 export type MenuModalType = 'none' | 'level' | 'skin' | 'character' | 'settings' | 'guide';
 
@@ -68,6 +69,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   const currentCountry = getCountryByLevelNumber(selectedLevelNumber);
   const conqueredCount = countConqueredCountries(inventory.clearedCountries);
   const stars = getLevelStars(inventory.levelStars, currentLevel.levelNumber);
+  const isCompact = useIsCompactMobile();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +77,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-30 pointer-events-none p-3 sm:p-5 flex flex-col justify-between">
+    <div className="fixed inset-0 z-30 pointer-events-none hud-safe-frame flex flex-col justify-between">
       {/* Top Bar: Progression & Coins (left) + Settings / Guide / Mute (right) */}
       <div className="flex items-start justify-between gap-3">
         {/* Top-left Coins & Level Progression Bar */}
@@ -150,39 +152,57 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
       </div>
 
       {/* Center Crisp Light Arcade Card (live bots remain visible around the card) */}
-      <div className="flex items-center justify-center my-auto">
+      <div className="flex items-center justify-center my-auto min-h-0">
         <form
           onSubmit={handleSubmit}
-          className="pointer-events-auto bg-[#F8FAFC] border border-slate-200/90 shadow-[0_24px_60px_rgba(2,6,23,0.35)] w-full max-w-md rounded-3xl p-5 sm:p-7 text-center"
+          className={`pointer-events-auto bg-[#F8FAFC] border border-slate-200/90 shadow-[0_24px_60px_rgba(2,6,23,0.35)] w-full max-w-md text-center overflow-y-auto ${
+            isCompact
+              ? 'max-h-[calc(100dvh-76px)] rounded-2xl p-3.5'
+              : 'rounded-3xl p-5 sm:p-7'
+          }`}
         >
-          <div className="mb-4">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-200/90 text-amber-800 text-xs font-extrabold font-tabular mb-2">
+          <div className={isCompact ? 'mb-2' : 'mb-4'}>
+            <div
+              className={`inline-flex items-center gap-1.5 px-3 rounded-full bg-amber-100 border border-amber-200/90 text-amber-800 text-xs font-extrabold font-tabular ${
+                isCompact ? 'py-0.5 mb-1' : 'py-1 mb-2'
+              }`}
+            >
               <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
               Best: {inventory.bestPercent.toFixed(1)}%
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-slate-900">
+            <h1
+              className={`font-display font-bold tracking-tight text-slate-900 ${
+                isCompact ? 'text-2xl sm:text-3xl' : 'text-4xl sm:text-5xl'
+              }`}
+            >
               TURF<span className="text-sky-500"> RUSH</span>{' '}
               <span
-                className="inline-block px-2.5 py-0.5 rounded-xl text-white text-2xl sm:text-3xl align-middle shadow-sm"
+                className={`inline-block px-2 py-0.5 rounded-xl text-white align-middle shadow-sm ${
+                  isCompact ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl px-2.5'
+                }`}
                 style={{ backgroundColor: activeSkin.base }}
               >
                 3D
               </span>
             </h1>
-            <p className="text-xs font-bold text-slate-600 mt-1">
-              Live bots active • Drag or WASD / Arrows to steer
-            </p>
+            {!isCompact && (
+              <p className="text-xs font-bold text-slate-600 mt-1">
+                Live bots active • Drag or WASD / Arrows to steer
+              </p>
+            )}
           </div>
 
           {/* Nickname Input */}
-          <div className="mb-4 text-left">
-            <label
-              htmlFor="paper-nickname"
-              className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-1 px-1"
-            >
-              Nickname
-            </label>
+          <div className={`text-left ${isCompact ? 'mb-2' : 'mb-4'}`}>
+            {!isCompact && (
+              <label
+                htmlFor="paper-nickname"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-1 px-1"
+              >
+                Nickname
+              </label>
+            )}
             <input
               id="paper-nickname"
               type="text"
@@ -190,7 +210,10 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               maxLength={14}
               onChange={(e) => onNicknameChange(e.target.value)}
               placeholder="Player"
-              className="w-full px-4 py-2.5 rounded-2xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 font-extrabold text-base focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition"
+              aria-label="Nickname"
+              className={`w-full px-3.5 rounded-2xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 font-extrabold focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition ${
+                isCompact ? 'py-1.5 text-sm' : 'px-4 py-2.5 text-base'
+              }`}
             />
           </div>
 
@@ -198,7 +221,9 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           <button
             type="button"
             onClick={() => onOpenModal('level')}
-            className="w-full mb-4 rounded-2xl bg-slate-100/90 hover:bg-white border border-slate-200 hover:border-sky-300 p-3 flex items-center justify-between gap-3 text-left transition cursor-pointer group shadow-xs"
+            className={`w-full rounded-2xl bg-slate-100/90 hover:bg-white border border-slate-200 hover:border-sky-300 flex items-center justify-between gap-2.5 text-left transition cursor-pointer group shadow-xs ${
+              isCompact ? 'mb-2 p-2' : 'mb-4 p-3 gap-3'
+            }`}
           >
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center text-white shadow-xs shrink-0">
               {currentCountry ? (
@@ -250,7 +275,9 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             <button
               type="button"
               onClick={() => onOpenModal('character')}
-              className="w-full mb-4 px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 text-white flex items-center gap-3 text-left hover:bg-slate-800 transition cursor-pointer shadow-sm"
+              className={`w-full rounded-2xl bg-slate-900 border border-slate-800 text-white flex items-center gap-3 text-left hover:bg-slate-800 transition cursor-pointer shadow-sm ${
+                isCompact ? 'mb-2 px-3 py-1.5' : 'mb-4 px-3.5 py-2.5'
+              }`}
             >
               <CharacterSilhouettePreview
                 character={nextUnlock.character}
@@ -298,9 +325,11 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           {/* Primary PLAY Button */}
           <button
             type="submit"
-            className="w-full py-3.5 rounded-2xl font-display font-bold text-xl tracking-wide text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-105 active:translate-y-[3px] transition flex items-center justify-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_5px_0_#047857] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_0_#047857] cursor-pointer mb-3.5"
+            className={`w-full rounded-2xl font-display font-bold tracking-wide text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-105 active:translate-y-[3px] transition flex items-center justify-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_5px_0_#047857] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_0_#047857] cursor-pointer ${
+              isCompact ? 'py-2.5 text-lg mb-2.5' : 'py-3.5 text-xl mb-3.5'
+            }`}
           >
-            <Play className="w-6 h-6 fill-white" />
+            <Play className={`${isCompact ? 'w-5 h-5' : 'w-6 h-6'} fill-white`} />
             PLAY
           </button>
 

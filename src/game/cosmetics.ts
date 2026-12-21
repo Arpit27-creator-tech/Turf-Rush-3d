@@ -20,7 +20,7 @@ export interface CharacterSkin {
   starterUnlocked: boolean;
 }
 
-export type TrailStyleKind = 'classic' | 'pulse' | 'neon' | 'pixel';
+export type TrailStyleKind = 'classic' | 'checker' | 'frost' | 'gold_glow';
 
 export interface TrailCosmetic {
   id: string;
@@ -226,37 +226,37 @@ export const TRAIL_STYLES: readonly TrailCosmetic[] = [
   {
     id: 'trail_classic',
     category: 'trail',
-    name: 'Classic Ribbon',
-    description: 'Smooth semi-transparent paper strip',
+    name: 'Classic',
+    description: 'Clean solid tint with crisp white center highlight',
     kind: 'classic',
     price: 0,
     starterUnlocked: true,
   },
   {
-    id: 'trail_pulse',
+    id: 'trail_checker',
     category: 'trail',
-    name: 'Pulse Stripe',
-    description: 'Rhythmic breathing paper wave',
-    kind: 'pulse',
-    price: 55,
+    name: 'Checker',
+    description: 'Stylized high-contrast racing stripe & checker pattern',
+    kind: 'checker',
+    price: 500,
     starterUnlocked: false,
   },
   {
-    id: 'trail_neon',
+    id: 'trail_frost',
     category: 'trail',
-    name: 'Neon Glow',
-    description: 'High-luminance additive energy ribbon',
-    kind: 'neon',
-    price: 95,
+    name: 'Frost',
+    description: 'Cool icy shimmer with subtle crystalline edge tint',
+    kind: 'frost',
+    price: 1000,
     starterUnlocked: false,
   },
   {
-    id: 'trail_pixel',
+    id: 'trail_gold',
     category: 'trail',
-    name: 'Pixel Blocks',
-    description: 'Crisp stepped voxel paper tiles',
-    kind: 'pixel',
-    price: 120,
+    name: 'Gold Glow',
+    description: 'Warm metallic gold ribbon with bright luminous center edge',
+    kind: 'gold_glow',
+    price: 2000,
     starterUnlocked: false,
   },
 ];

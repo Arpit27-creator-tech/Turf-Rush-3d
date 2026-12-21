@@ -64,6 +64,9 @@ const INITIAL_HUD: PaperHudSnapshot = {
   roundKills: 0,
   coinsEarnedRun: 0,
   survivalTime: 0,
+  comboCount: 0,
+  comboTimer: 0,
+  comboMultiplier: 1,
   isVoltEquipped: false,
   isYetiEquipped: false,
   isCamelEquipped: false,
@@ -191,6 +194,7 @@ export function App() {
     null
   );
   const transitionTimerRef = useRef<number | null>(null);
+  const victoryDelayTimerRef = useRef<number | null>(null);
   const sfxEnabledRef = useRef<boolean>(inventory.settings.sfxEnabled);
   const bannerIdRef = useRef(1);
 
@@ -292,6 +296,10 @@ export function App() {
   const handleResetGame = useCallback(() => {
     soundFx.unlock();
     soundFx.playUiClick();
+    if (victoryDelayTimerRef.current !== null) {
+      window.clearTimeout(victoryDelayTimerRef.current);
+      victoryDelayTimerRef.current = null;
+    }
 
     const { inventory: freshInventory, revealState: freshReveal, initialLevelNumber } =
       resetGameProgress(inventory.settings);
@@ -357,6 +365,10 @@ export function App() {
     (levelNumber: number) => {
       soundEngine.unlock();
       soundEngine.playUiClick();
+      if (victoryDelayTimerRef.current !== null) {
+        window.clearTimeout(victoryDelayTimerRef.current);
+        victoryDelayTimerRef.current = null;
+      }
       setSelectedLevelNumber(levelNumber);
       setActiveModal('none');
       setMatchSummary(null);
@@ -395,6 +407,10 @@ export function App() {
 
   const handleBackToMenu = useCallback(() => {
     soundEngine.playUiClick();
+    if (victoryDelayTimerRef.current !== null) {
+      window.clearTimeout(victoryDelayTimerRef.current);
+      victoryDelayTimerRef.current = null;
+    }
     setActiveModal('none');
     setMatchSummary(null);
     setPendingUnlockReveal(null);
@@ -869,7 +885,10 @@ export function App() {
           finalCoinsEarned = clearedEvent.coinsEarnedRun * 2;
         }
 
-        setMatchSummary({
+        if (victoryDelayTimerRef.current !== null) {
+          window.clearTimeout(victoryDelayTimerRef.current);
+        }
+        const summaryPayload: MatchSummaryData = {
           outcome: 'clear',
           level: getLevelConfig(clearedEvent.levelNumber),
           scorePercent,
@@ -878,11 +897,16 @@ export function App() {
           isNewBest,
           timePlayedSeconds: clearedEvent.survivalTime,
           killsCount: clearedEvent.kills,
+          biggestStealPercent: clearedEvent.biggestStealPercent,
           coinsEarned: finalCoinsEarned,
           dailyHotBonusApplied,
           starsEarned: clearedEvent.starsEarned,
           canRevive: false,
-        });
+        };
+        victoryDelayTimerRef.current = window.setTimeout(() => {
+          victoryDelayTimerRef.current = null;
+          setMatchSummary(summaryPayload);
+        }, 500);
       } else if (diedEvent !== null) {
         const prevBest = runBaselineBestRef.current;
         const scorePercent = diedEvent.percent;
@@ -901,6 +925,7 @@ export function App() {
           isNewBest,
           timePlayedSeconds: diedEvent.survivalTime,
           killsCount: diedEvent.kills,
+          biggestStealPercent: diedEvent.biggestStealPercent,
           coinsEarned: diedEvent.coinsEarned,
           starsEarned: 0,
           reason: diedEvent.reason,

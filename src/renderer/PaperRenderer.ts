@@ -20,6 +20,11 @@ import { hasSeenLoopGuide, markLoopGuideSeen } from '../game/onboarding';
 import { BiomeAtmosphereManager } from './biomeAtmosphere';
 import { buildCountryArenaMeshes } from './countryArenaBuilder';
 import { LoopGhostGuide } from './loopGhostGuide';
+import {
+  createCheckerTrailTexture,
+  createFrostTrailTexture,
+  createGoldGlowTrailTexture,
+} from './trailTextures';
 import { FREEZE_PULSE_RADIUS, type PowerUpType } from '../game/powerups';
 import {
   GRID_RES,
@@ -605,6 +610,7 @@ function createCrownGeometry(): THREE.BufferGeometry {
 export interface CapturePopupSpawn {
   id: number;
   text: string;
+  coinsEarned?: number;
   color: string;
   screenX: number;
   screenY: number;
@@ -665,6 +671,9 @@ export class PaperRenderer {
   private readonly trailGradientTex: THREE.CanvasTexture;
   private readonly trailCoreTex: THREE.CanvasTexture;
   private readonly trailDesertTex: THREE.CanvasTexture;
+  private readonly trailCheckerTex: THREE.CanvasTexture;
+  private readonly trailFrostTex: THREE.CanvasTexture;
+  private readonly trailGoldTex: THREE.CanvasTexture;
   private readonly territoryGroup = new THREE.Group();
   private readonly loopGhostGuide = new LoopGhostGuide();
   private lastGhostSessionId = -1;
@@ -675,6 +684,7 @@ export class PaperRenderer {
   private lastWorldSessionId = -1;
   private currentGridHalfExtent = 100;
   private captureBounceTimer = 0;
+  private conquestSweepTimer = 0;
   private captureRippleTimer = 0;
   private cameraShakeTimer = 0;
   private cameraShakeDuration = 0.2;
@@ -936,7 +946,17 @@ export class PaperRenderer {
     this.trailGradientTex = createRibbonGlowTexture();
     this.trailCoreTex = createRibbonCoreFlowTexture();
     this.trailDesertTex = createDesertRibbonTexture();
-    this.disposableTextures.push(this.trailGradientTex, this.trailCoreTex, this.trailDesertTex);
+    this.trailCheckerTex = createCheckerTrailTexture();
+    this.trailFrostTex = createFrostTrailTexture();
+    this.trailGoldTex = createGoldGlowTrailTexture();
+    this.disposableTextures.push(
+      this.trailGradientTex,
+      this.trailCoreTex,
+      this.trailDesertTex,
+      this.trailCheckerTex,
+      this.trailFrostTex,
+      this.trailGoldTex
+    );
 
     // Single GPU shader territory overlay clipped directly to the active country polygon
     const initialTerritoryGeo =
@@ -1460,6 +1480,9 @@ export class PaperRenderer {
     this.clearShockwaves();
     this.captureRippleTimer = 0;
     this.captureBounceTimer = 0;
+    this.conquestSweepTimer = 0;
+    this.territoryMat.uniforms.uSweepProgress.value = 0.0;
+    this.territoryMat.uniforms.uSweepOwnerId.value = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       this.particles[i].active = false;
       this.particleMesh.setMatrixAt(i, this.zeroMatrix);
@@ -1673,6 +1696,7 @@ export class PaperRenderer {
               onCapturePopup({
                 id: this.popupCounter++,
                 text: `+${ev.percentGained.toFixed(1)}%`,
+                coinsEarned: ev.coinsEarned,
                 color: ev.color,
                 screenX: screen.x,
                 screenY: screen.y,
@@ -1723,6 +1747,14 @@ export class PaperRenderer {
         this.spawnBurst(focus.x, 2.0, focus.z, '#fbbf24', 36, 14, true);
         this.spawnBurst(focus.x, 2.4, focus.z, this.activeParticleAccent, 24, 12, true);
         this.spawnShockwave(focus.x, focus.z, FREEZE_PULSE_RADIUS, 0x38bdf8, 0.55, 0.22, 0.85);
+
+        const span = Math.max(1, this.currentGridHalfExtent * 2);
+        const u = Math.max(0, Math.min(1, (ev.sweepOriginX + this.currentGridHalfExtent) / span));
+        const v = Math.max(0, Math.min(1, (ev.sweepOriginZ + this.currentGridHalfExtent) / span));
+        (this.territoryMat.uniforms.uSweepCenter.value as THREE.Vector2).set(u, v);
+        this.territoryMat.uniforms.uSweepOwnerId.value = ev.playerId;
+        this.territoryMat.uniforms.uSweepProgress.value = 0.001;
+        this.conquestSweepTimer = 0.5;
       }
     }
   }
@@ -1851,6 +1883,9 @@ export class PaperRenderer {
     // Animate subtle longitudinal energy flow along active trails & Cyber Grid perimeter pulse
     this.trailGradientTex.offset.x = (this.trailGradientTex.offset.x - dt * 1.15) % 1;
     this.trailCoreTex.offset.x = (this.trailCoreTex.offset.x - dt * 1.85) % 1;
+    this.trailCheckerTex.offset.x = (this.trailCheckerTex.offset.x - dt * 1.45) % 1;
+    this.trailFrostTex.offset.x = (this.trailFrostTex.offset.x - dt * 1.2) % 1;
+    this.trailGoldTex.offset.x = (this.trailGoldTex.offset.x - dt * 1.35) % 1;
     if (this.activeBiomeId === 'cyber') {
       const cyberWave = Math.sin(this.elapsed * 2.4);
       this.borderGlowMat.opacity = 0.56 + 0.16 * cyberWave;
@@ -1978,6 +2013,18 @@ export class PaperRenderer {
       this.territoryGroup.scale.set(1, bounce, 1);
     } else {
       this.territoryGroup.scale.set(1, 1, 1);
+    }
+
+    if (engine.phase !== 'level_clear') {
+      if (this.conquestSweepTimer > 0 || this.territoryMat.uniforms.uSweepProgress.value > 0) {
+        this.conquestSweepTimer = 0;
+        this.territoryMat.uniforms.uSweepProgress.value = 0.0;
+        this.territoryMat.uniforms.uSweepOwnerId.value = 0;
+      }
+    } else if (this.conquestSweepTimer > 0) {
+      this.conquestSweepTimer = Math.max(0, this.conquestSweepTimer - dt);
+      this.territoryMat.uniforms.uSweepProgress.value =
+        1.0 - this.conquestSweepTimer / 0.5;
     }
 
     this.confettiCooldown -= dt;
@@ -2202,18 +2249,24 @@ export class PaperRenderer {
         vis.lastTrailStyle = p.trailStyle;
         vis.lastTrailBiome = this.activeBiomeId;
         vis.ribbonMat.map =
-          p.trailStyle === 'pixel'
-            ? null
-            : this.activeBiomeId === 'desert'
-              ? this.trailDesertTex
-              : this.trailGradientTex;
-        if (p.trailStyle === 'neon') {
-          vis.ribbonMat.blending = THREE.AdditiveBlending;
-          vis.ribbonMat.opacity = 0.95;
-        } else {
-          vis.ribbonMat.blending = THREE.NormalBlending;
-          vis.ribbonMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
-        }
+          p.trailStyle === 'checker'
+            ? this.trailCheckerTex
+            : p.trailStyle === 'frost'
+              ? this.trailFrostTex
+              : p.trailStyle === 'gold_glow'
+                ? this.trailGoldTex
+                : this.activeBiomeId === 'desert'
+                  ? this.trailDesertTex
+                  : this.trailGradientTex;
+        vis.ribbonMat.blending = THREE.NormalBlending;
+        vis.ribbonMat.opacity =
+          p.trailStyle === 'gold_glow'
+            ? 0.98
+            : p.trailStyle === 'checker' || p.trailStyle === 'frost'
+              ? 0.95
+              : this.activeBiomeId === 'desert'
+                ? 0.96
+                : 0.92;
         vis.ribbonMat.needsUpdate = true;
       }
 
@@ -2243,18 +2296,33 @@ export class PaperRenderer {
         vis.ribbonMat.opacity = 1.0;
         vis.ribbonCoreMat.opacity = 1.0;
       } else {
-        vis.ribbonMat.color.set(p.skin.trail);
-        vis.ribbonCoreMat.color
-          .set(p.skin.trail)
-          .lerp(this.tmpColor.setHex(0xffffff), p.isBot ? 0.42 : 0.72);
+        if (p.trailStyle === 'gold_glow') {
+          vis.ribbonMat.color.setHex(0xfacc15);
+          vis.ribbonCoreMat.color.setHex(0xfef9c3);
+        } else if (p.trailStyle === 'frost') {
+          vis.ribbonMat.color.setHex(0xbae6fd);
+          vis.ribbonCoreMat.color.setHex(0xf0f9ff);
+        } else if (p.trailStyle === 'checker') {
+          vis.ribbonMat.color.set(p.skin.trail).lerp(this.tmpColor.setHex(0xffffff), 0.4);
+          vis.ribbonCoreMat.color.setHex(0xffffff);
+        } else {
+          vis.ribbonMat.color.set(p.skin.trail);
+          vis.ribbonCoreMat.color
+            .set(p.skin.trail)
+            .lerp(this.tmpColor.setHex(0xffffff), p.isBot ? 0.42 : 0.72);
+        }
         if (p.speedTimer > 0 || p.dashTimer > 0 || p.veilTimer > 0 || p.sandstormTimer > 0) {
           vis.ribbonMat.opacity = 1.0;
           vis.ribbonCoreMat.opacity = 1.0;
-        } else if (p.trailStyle === 'pulse') {
-          vis.ribbonMat.opacity = 0.65 + 0.3 * Math.sin(this.elapsed * 8.5);
-          vis.ribbonCoreMat.opacity = 0.72 + 0.25 * Math.sin(this.elapsed * 8.5);
-        } else if (p.trailStyle !== 'neon') {
-          vis.ribbonMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
+        } else {
+          vis.ribbonMat.opacity =
+            p.trailStyle === 'gold_glow'
+              ? 0.98
+              : p.trailStyle === 'checker' || p.trailStyle === 'frost'
+                ? 0.95
+                : this.activeBiomeId === 'desert'
+                  ? 0.96
+                  : 0.92;
           vis.ribbonCoreMat.opacity = this.activeBiomeId === 'desert' ? 0.96 : 0.92;
         }
       }
@@ -3014,14 +3082,25 @@ export class PaperRenderer {
     const ribbonMat = new THREE.MeshBasicMaterial({
       color: p.skin.trail,
       map:
-        p.trailStyle === 'pixel'
-          ? null
-          : this.activeBiomeId === 'desert'
-            ? this.trailDesertTex
-            : this.trailGradientTex,
+        p.trailStyle === 'checker'
+          ? this.trailCheckerTex
+          : p.trailStyle === 'frost'
+            ? this.trailFrostTex
+            : p.trailStyle === 'gold_glow'
+              ? this.trailGoldTex
+              : this.activeBiomeId === 'desert'
+                ? this.trailDesertTex
+                : this.trailGradientTex,
       transparent: true,
-      opacity: p.trailStyle === 'neon' ? 0.95 : this.activeBiomeId === 'desert' ? 0.96 : 0.92,
-      blending: p.trailStyle === 'neon' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      opacity:
+        p.trailStyle === 'gold_glow'
+          ? 0.98
+          : p.trailStyle === 'checker' || p.trailStyle === 'frost'
+            ? 0.95
+            : this.activeBiomeId === 'desert'
+              ? 0.96
+              : 0.92,
+      blending: THREE.NormalBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -3320,51 +3399,10 @@ export class PaperRenderer {
     vis.ribbonMesh.visible = true;
     const pos = vis.ribbonPos;
     const corePos = vis.ribbonCorePos;
-    const ribbonY = 0.08;
-
-    if (p.trailStyle === 'pixel') {
-      vis.ribbonCoreMesh.visible = false;
-      vis.ribbonCoreGeo.setDrawRange(0, 0);
-      let segCount = 0;
-      const half = 0.68;
-      for (let i = 0; i < totalPts - 1 && segCount < MAX_RIBBON_SEGMENTS; i += 2) {
-        const ax = pts[i].x;
-        const az = pts[i].z;
-        const bx = i + 1 < pts.length ? pts[i + 1].x : headX;
-        const bz = i + 1 < pts.length ? pts[i + 1].z : headZ;
-        const cx = (ax + bx) * 0.5;
-        const cz = (az + bz) * 0.5;
-
-        const base = segCount * 12;
-        pos[base] = cx - half;
-        pos[base + 1] = ribbonY;
-        pos[base + 2] = cz - half;
-
-        pos[base + 3] = cx + half;
-        pos[base + 4] = ribbonY;
-        pos[base + 5] = cz - half;
-
-        pos[base + 6] = cx - half;
-        pos[base + 7] = ribbonY;
-        pos[base + 8] = cz + half;
-
-        pos[base + 9] = cx + half;
-        pos[base + 10] = ribbonY;
-        pos[base + 11] = cz + half;
-        segCount++;
-      }
-      (vis.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-      vis.ribbonGeo.setDrawRange(0, segCount * 6);
-      return;
-    }
 
     vis.ribbonCoreMesh.visible = true;
     const boosted = p.speedTimer > 0 || p.dashTimer > 0;
-    const baseHalfWidth = boosted ? 1.05 : 0.82;
-    const halfWidth =
-      p.trailStyle === 'pulse'
-        ? baseHalfWidth + 0.14 * Math.sin(this.elapsed * 8.5)
-        : baseHalfWidth;
+    const halfWidth = boosted ? 1.05 : 0.82;
     const coreHalf = halfWidth * 0.38;
     const outerY = 0.12;
     const innerY = 0.17;

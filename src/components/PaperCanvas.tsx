@@ -85,10 +85,10 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const updateKeyboardSteering = () => {
       if (engine.phase !== 'playing') return;
 
-      const up = heldKeys.has('w') || heldKeys.has('arrowup');
-      const down = heldKeys.has('s') || heldKeys.has('arrowdown');
-      const left = heldKeys.has('a') || heldKeys.has('arrowleft');
-      const right = heldKeys.has('d') || heldKeys.has('arrowright');
+      const up = heldKeys.has('KeyW') || heldKeys.has('ArrowUp');
+      const down = heldKeys.has('KeyS') || heldKeys.has('ArrowDown');
+      const left = heldKeys.has('KeyA') || heldKeys.has('ArrowLeft');
+      const right = heldKeys.has('KeyD') || heldKeys.has('ArrowRight');
 
       let vx = 0;
       let vy = 0;
@@ -107,21 +107,21 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       engine.setPlayerTargetVector(vx / len, vy / len);
     };
 
-    const isControlKey = (k: string) =>
-      k === 'w' ||
-      k === 'a' ||
-      k === 's' ||
-      k === 'd' ||
-      k === 'arrowup' ||
-      k === 'arrowdown' ||
-      k === 'arrowleft' ||
-      k === 'arrowright';
+    const isControlCode = (code: string) =>
+      code === 'KeyW' ||
+      code === 'KeyA' ||
+      code === 'KeyS' ||
+      code === 'KeyD' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.ctrlKey || e.metaKey) return;
 
-      const key = e.key.toLowerCase();
       if (e.code === 'Space' && engine.phase === 'playing') {
         e.preventDefault();
         soundEngine.unlock();
@@ -132,7 +132,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         }
         return;
       }
-      if ((key === 'e' || e.code === 'KeyE') && !e.repeat && engine.phase === 'playing') {
+      if (e.code === 'KeyE' && !e.repeat && engine.phase === 'playing') {
         e.preventDefault();
         soundEngine.unlock();
         soundFx.unlock();
@@ -150,17 +150,16 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         }
         return;
       }
-      if (isControlKey(key)) {
+      if (isControlCode(e.code)) {
         e.preventDefault();
         soundEngine.unlock();
-        heldKeys.add(key);
+        heldKeys.add(e.code);
         updateKeyboardSteering();
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      if (heldKeys.delete(key)) {
+      if (heldKeys.delete(e.code)) {
         updateKeyboardSteering();
       }
     };

@@ -15,6 +15,7 @@ export interface MatchSummaryData {
   isNewBest: boolean;
   timePlayedSeconds: number;
   killsCount: number;
+  biggestStealPercent?: number;
   coinsEarned: number;
   dailyHotBonusApplied?: boolean;
   starsEarned: number;
@@ -154,6 +155,14 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
       : `NEXT LEVEL (LV.${summary.level.levelNumber + 1})`
     : 'TRY AGAIN';
 
+  const biggestSteal = summary.biggestStealPercent ?? 0;
+  const highlightLabel =
+    isClear && summary.timePlayedSeconds > 0 && summary.timePlayedSeconds <= 55
+      ? `Fastest Win: ${Math.round(summary.timePlayedSeconds)}s`
+      : biggestSteal >= 8 || summary.killsCount < 2
+        ? `Biggest Steal: ${biggestSteal.toFixed(1)}%`
+        : `Rivals Cut: ${summary.killsCount}`;
+
   return (
     <div
       className={`fixed inset-0 z-30 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs ${
@@ -267,6 +276,10 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
                   </span>
                 )}
               </div>
+              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-100 border border-sky-300 text-sky-800 text-[11px] font-extrabold font-tabular">
+                <Sparkles className="w-3 h-3 text-sky-600 shrink-0" />
+                <span>{highlightLabel}</span>
+              </div>
             </div>
           </div>
         )}
@@ -315,6 +328,16 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
                   +{revealProgress.gainedPercent}% Hero Reveal Progress!
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Defeat Highlight Pill */}
+        {!isClear && (
+          <div className="my-2 flex justify-center">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 border-2 border-sky-300 text-sky-800 text-xs font-extrabold font-tabular">
+              <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>{highlightLabel}</span>
             </div>
           </div>
         )}

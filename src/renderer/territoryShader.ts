@@ -20,6 +20,9 @@ export const TERRITORY_FRAGMENT_SHADER = /* glsl */ `
   uniform vec2 uRippleCenter;
   uniform float uRippleProgress;
   uniform int uRippleOwnerId;
+  uniform vec2 uSweepCenter;
+  uniform float uSweepProgress;
+  uniform int uSweepOwnerId;
 
   varying vec2 vUv;
 
@@ -100,9 +103,6 @@ export const TERRITORY_FRAGMENT_SHADER = /* glsl */ `
     float rawShadow = smoothstep(0.25, 0.75, shadowCov) * 0.25;
 
     float finalAlpha = edgeAlpha + rawShadow * (1.0 - edgeAlpha);
-    if (finalAlpha <= 0.001) {
-      discard;
-    }
 
     // Winner-takes-all dominant ownerId guarantees zero RGB bleed between neighbors
     int domId = id1;
@@ -138,6 +138,25 @@ export const TERRITORY_FRAGMENT_SHADER = /* glsl */ `
       slabCol = mix(slabCol, vec3(1.0), rippleAmt);
     }
 
+    // Conquest Sweep auto-fill wave (~500ms) across remaining inside-polygon cells
+    if (uSweepProgress > 0.0 && uSweepOwnerId > 0) {
+      float sweepDist = length(gridUv - uSweepCenter);
+      float waveRadius = uSweepProgress * 1.48;
+      float sweepMask = 1.0 - smoothstep(waveRadius - 0.06, waveRadius, sweepDist);
+      if (sweepMask > 0.001) {
+        vec3 sweepCol = getOwnerColor(uSweepOwnerId);
+        float frontGlow = smoothstep(0.085, 0.0, abs(sweepDist - waveRadius)) * (1.0 - uSweepProgress * 0.4);
+        sweepCol = mix(sweepCol, vec3(1.0), clamp(frontGlow * 0.8, 0.0, 0.85));
+        slabCol = mix(slabCol, sweepCol, sweepMask);
+        edgeAlpha = mix(edgeAlpha, 1.0, sweepMask);
+        finalAlpha = max(finalAlpha, sweepMask);
+      }
+    }
+
+    if (finalAlpha <= 0.001) {
+      discard;
+    }
+
     vec3 shadowCol = vec3(0.008, 0.014, 0.025);
     vec3 finalCol = (slabCol * edgeAlpha + shadowCol * rawShadow * (1.0 - edgeAlpha)) / max(finalAlpha, 0.0001);
 
@@ -160,6 +179,9 @@ export function createTerritoryShaderMaterial(
       uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
       uRippleProgress: { value: 1.0 },
       uRippleOwnerId: { value: 0 },
+      uSweepCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uSweepProgress: { value: 0.0 },
+      uSweepOwnerId: { value: 0 },
     },
     vertexShader: TERRITORY_VERTEX_SHADER,
     fragmentShader: TERRITORY_FRAGMENT_SHADER,
