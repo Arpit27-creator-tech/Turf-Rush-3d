@@ -173,6 +173,10 @@ interface PlayerVisual {
   tailStreakCoreCol: Float32Array;
   tailStreakCoords: Float32Array;
   tailStreakCount: number;
+  lastRecordedX: number;
+  lastRecordedZ: number;
+  wasTrailing: boolean;
+  wasDashing: boolean;
   cheekSurgeTimer: number;
   sparkCooldown: number;
   yetiRig: YetiRig | null;
@@ -1672,7 +1676,7 @@ export class PaperRenderer {
         const captureVis = this.playerVisuals.get(ev.entityId);
         if (captureVis) {
           captureVis.cheekSurgeTimer = 0.85;
-          this.resetTrail(captureVis, ev.x, ev.z);
+          this.hardResetTrail(captureVis);
         }
 
         if (ev.entityId === playerId) {
@@ -2407,7 +2411,7 @@ export class PaperRenderer {
         vis.visualAngle = subStepAngle;
         vis.visualRoll = p.roll;
         vis.hasVisualPose = true;
-        this.resetTrail(vis, p.x, p.z);
+        this.hardResetTrail(vis);
       } else {
         vis.visualX += (targetX - vis.visualX) * posAlpha;
         vis.visualZ += (targetZ - vis.visualZ) * posAlpha;
@@ -2686,7 +2690,21 @@ export class PaperRenderer {
         vis.tailStreakCount = 0;
       }
 
-      this.updateRibbonMesh(vis, p, vx, vz);
+      const isDashingNow = p.dashTimer > 0;
+      if (isDashingNow && !vis.wasDashing) {
+        vis.tailStreakCount = 0;
+        vis.tailStreakCoords.fill(0);
+        vis.tailStreakMesh.visible = false;
+        vis.tailStreakCoreMesh.visible = false;
+        vis.tailStreakGeo.setDrawRange(0, 0);
+        vis.tailStreakCoreGeo.setDrawRange(0, 0);
+        if (p.trailPoints.length === 0) {
+          this.hardResetTrail(vis);
+        }
+      }
+      vis.wasDashing = isDashingNow;
+
+      this.updateRibbonMesh(vis, p);
 
       if (p.id === leaderId) {
         const extraY =
@@ -2710,13 +2728,9 @@ export class PaperRenderer {
     for (const [id, vis] of this.playerVisuals) {
       if (!activeIds.has(id)) {
         vis.group.visible = false;
-        vis.ribbonMesh.visible = false;
-        vis.ribbonCoreMesh.visible = false;
         vis.cheekArcOuterMesh.visible = false;
         vis.cheekArcCoreMesh.visible = false;
-        vis.tailStreakMesh.visible = false;
-        vis.tailStreakCoreMesh.visible = false;
-        vis.tailStreakCount = 0;
+        this.hardResetTrail(vis);
         vis.hasVisualPose = false;
       }
     }
@@ -3110,6 +3124,7 @@ export class PaperRenderer {
     });
 
     const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+    ribbonMesh.name = 'captureRibbonMesh';
     ribbonMesh.frustumCulled = false;
     ribbonMesh.renderOrder = 2;
 
@@ -3133,6 +3148,7 @@ export class PaperRenderer {
     });
 
     const ribbonCoreMesh = new THREE.Mesh(ribbonCoreGeo, ribbonCoreMat);
+    ribbonCoreMesh.name = 'captureRibbonCoreMesh';
     ribbonCoreMesh.frustumCulled = false;
     ribbonCoreMesh.renderOrder = 3;
 
@@ -3162,6 +3178,7 @@ export class PaperRenderer {
     tailStreakGeo.setDrawRange(0, 0);
 
     const tailStreakMesh = new THREE.Mesh(tailStreakGeo, this.tailStreakMat);
+    tailStreakMesh.name = 'fadingRibbonMesh';
     tailStreakMesh.frustumCulled = false;
     tailStreakMesh.renderOrder = 4;
     tailStreakMesh.visible = false;
@@ -3179,6 +3196,7 @@ export class PaperRenderer {
     tailStreakCoreGeo.setDrawRange(0, 0);
 
     const tailStreakCoreMesh = new THREE.Mesh(tailStreakCoreGeo, this.tailStreakCoreMat);
+    tailStreakCoreMesh.name = 'fadingRibbonCoreMesh';
     tailStreakCoreMesh.frustumCulled = false;
     tailStreakCoreMesh.renderOrder = 5;
     tailStreakCoreMesh.visible = false;
@@ -3246,6 +3264,10 @@ export class PaperRenderer {
       tailStreakCoreCol,
       tailStreakCoords: new Float32Array(TAIL_STREAK_PTS * 3),
       tailStreakCount: 0,
+      lastRecordedX: Number.NaN,
+      lastRecordedZ: Number.NaN,
+      wasTrailing: false,
+      wasDashing: false,
       cheekSurgeTimer: 0,
       sparkCooldown: 0,
       yetiRig: null,
@@ -3381,87 +3403,69 @@ export class PaperRenderer {
     }
   }
 
-  private resetTrail(vis: PlayerVisual, originX: number, originZ: number): void {
-    const ox = Number.isFinite(originX) ? originX : 0;
-    const oz = Number.isFinite(originZ) ? originZ : 0;
-    const pos = vis.ribbonPos;
-    const corePos = vis.ribbonCorePos;
-    for (let i = 0; i < pos.length; i += 3) {
-      pos[i] = ox;
-      pos[i + 1] = 0.12;
-      pos[i + 2] = oz;
-      corePos[i] = ox;
-      corePos[i + 1] = 0.17;
-      corePos[i + 2] = oz;
-    }
+  private hardResetTrail(vis: PlayerVisual): void {
+    vis.ribbonPos.fill(0);
+    vis.ribbonCorePos.fill(0);
+    vis.tailStreakPos.fill(0);
+    vis.tailStreakCorePos.fill(0);
+    vis.tailStreakCoords.fill(0);
+    vis.tailStreakCount = 0;
+    vis.lastRecordedX = Number.NaN;
+    vis.lastRecordedZ = Number.NaN;
+    vis.wasTrailing = false;
+
     (vis.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (vis.ribbonCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (vis.tailStreakGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (vis.tailStreakCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+
     vis.ribbonGeo.setDrawRange(0, 0);
     vis.ribbonCoreGeo.setDrawRange(0, 0);
+    vis.tailStreakGeo.setDrawRange(0, 0);
+    vis.tailStreakCoreGeo.setDrawRange(0, 0);
+
     vis.ribbonMesh.visible = false;
     vis.ribbonCoreMesh.visible = false;
+    vis.tailStreakMesh.visible = false;
+    vis.tailStreakCoreMesh.visible = false;
   }
 
-  private updateRibbonMesh(vis: PlayerVisual, p: PaperPlayer, headX: number, headZ: number): void {
+  private updateRibbonMesh(vis: PlayerVisual, p: PaperPlayer): void {
     const pts = p.trailPoints;
-    if (pts.length === 0) {
-      if (vis.ribbonMesh.visible || vis.ribbonCoreMesh.visible) {
-        this.resetTrail(vis, headX, headZ);
+    const isTrailing = pts.length >= 2;
+    if (!isTrailing) {
+      if (vis.wasTrailing || vis.ribbonMesh.visible || vis.ribbonCoreMesh.visible) {
+        this.hardResetTrail(vis);
       }
       return;
     }
 
-    if (!Number.isFinite(headX) || !Number.isFinite(headZ)) {
-      return;
+    if (!vis.wasTrailing) {
+      // Transitioned from inside-turf to outside-turf: ensure clean vertex state
+      vis.ribbonPos.fill(0);
+      vis.ribbonCorePos.fill(0);
+      vis.wasTrailing = true;
     }
-    const lastSample = pts[pts.length - 1];
-    if (
-      !Number.isFinite(lastSample.x) ||
-      !Number.isFinite(lastSample.z) ||
-      Math.hypot(headX - lastSample.x, headZ - lastSample.z) > 18
-    ) {
-      this.resetTrail(vis, headX, headZ);
-      return;
-    }
-
-    const totalPts = Math.min(MAX_RIBBON_SEGMENTS + 1, pts.length + 1);
-    if (totalPts < 2) {
-      this.resetTrail(vis, headX, headZ);
-      return;
-    }
-
-    vis.ribbonMesh.visible = true;
-    const pos = vis.ribbonPos;
-    const corePos = vis.ribbonCorePos;
-
-    vis.ribbonCoreMesh.visible = true;
-    const boosted = p.speedTimer > 0 || p.dashTimer > 0;
-    const halfWidth = boosted ? 1.05 : 0.82;
-    const coreHalf = halfWidth * 0.38;
-    const outerY = 0.12;
-    const innerY = 0.17;
 
     const MAX_SEGMENT_GAP = 12;
     const MAX_SEGMENT_GAP_SQ = MAX_SEGMENT_GAP * MAX_SEGMENT_GAP;
 
-    // Build contiguous linear polyline [oldest ... newest] capped cleanly from the tail
-    // so long trails never truncate before headX/headZ and bridge across the map.
-    const maxRawPts = MAX_RIBBON_SEGMENTS - 1;
-    const startIdx = Math.max(0, pts.length - maxRawPts);
+    // Build contiguous linear polyline [oldest ... newest] strictly from recorded trailPoints
+    // (never append a synthetic bridge vertex from lastExitPoint to player.position)
+    const startIdx = Math.max(0, pts.length - MAX_RIBBON_SEGMENTS);
     const activeCount = pts.length - startIdx;
-    const rawCount = activeCount + 1;
     let smoothCount = 0;
-    const subdivs = rawCount > 2 && rawCount * 2 <= MAX_RIBBON_SEGMENTS ? 2 : 1;
+    const subdivs = activeCount > 2 && activeCount * 2 <= MAX_RIBBON_SEGMENTS ? 2 : 1;
 
-    for (let i = startIdx; i < pts.length && smoothCount < MAX_RIBBON_SEGMENTS; i++) {
+    for (let i = startIdx; i < pts.length - 1 && smoothCount < MAX_RIBBON_SEGMENTS; i++) {
       const p0x = i > startIdx ? pts[i - 1].x : pts[startIdx].x;
       const p0z = i > startIdx ? pts[i - 1].z : pts[startIdx].z;
       const p1x = pts[i].x;
       const p1z = pts[i].z;
-      const p2x = i + 1 < pts.length ? pts[i + 1].x : headX;
-      const p2z = i + 1 < pts.length ? pts[i + 1].z : headZ;
-      const p3x = i + 2 < pts.length ? pts[i + 2].x : headX;
-      const p3z = i + 2 < pts.length ? pts[i + 2].z : headZ;
+      const p2x = pts[i + 1].x;
+      const p2z = pts[i + 1].z;
+      const p3x = i + 2 < pts.length ? pts[i + 2].x : p2x;
+      const p3z = i + 2 < pts.length ? pts[i + 2].z : p2z;
 
       const stepGapSq = (p2x - p1x) * (p2x - p1x) + (p2z - p1z) * (p2z - p1z);
       const allowSubdiv =
@@ -3495,9 +3499,23 @@ export class PaperRenderer {
         smoothCount++;
       }
     }
-    _smoothTrailX[smoothCount] = headX;
-    _smoothTrailZ[smoothCount] = headZ;
+    const lastPt = pts[pts.length - 1];
+    _smoothTrailX[smoothCount] = lastPt.x;
+    _smoothTrailZ[smoothCount] = lastPt.z;
     smoothCount++;
+
+    vis.lastRecordedX = lastPt.x;
+    vis.lastRecordedZ = lastPt.z;
+    vis.ribbonMesh.visible = true;
+    vis.ribbonCoreMesh.visible = true;
+
+    const pos = vis.ribbonPos;
+    const corePos = vis.ribbonCorePos;
+    const boosted = p.speedTimer > 0 || p.dashTimer > 0;
+    const halfWidth = boosted ? 1.05 : 0.82;
+    const coreHalf = halfWidth * 0.38;
+    const outerY = 0.12;
+    const innerY = 0.17;
 
     const debugEnabled =
       typeof window !== 'undefined' &&
