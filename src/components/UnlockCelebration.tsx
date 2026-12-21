@@ -13,28 +13,20 @@ interface UnlockCelebrationProps {
   onClose: () => void;
 }
 
-const PARTICLE_COLORS = [
-  '#FACC15',
-  '#38BDF8',
-  '#22C55E',
-  '#F43F5E',
-  '#A855F7',
-  '#FB923C',
-];
+const SPARK_COLORS = ['#FACC15', '#38BDF8', '#FDE047', '#E2E8F0', '#FB923C'];
 
 export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onClose }) => {
-  const particles = useMemo(
+  const sparks = useMemo(
     () =>
-      Array.from({ length: 24 }, (_, idx) => {
-        const angle = (idx / 24) * Math.PI * 2 + (idx % 3) * 0.12;
-        const dist = 85 + (idx % 4) * 26;
+      Array.from({ length: 14 }, (_, idx) => {
+        const angle = (idx / 14) * Math.PI * 2 + (idx % 2) * 0.14;
+        const dist = 68 + (idx % 4) * 8; // 68-92px subtle framing spread
         return {
           id: idx,
           tx: `${Math.round(Math.cos(angle) * dist)}px`,
           ty: `${Math.round(Math.sin(angle) * dist)}px`,
-          color: PARTICLE_COLORS[idx % PARTICLE_COLORS.length],
-          size: idx % 2 === 0 ? 9 : 7,
-          delay: `${(idx % 4) * 25}ms`,
+          color: SPARK_COLORS[idx % SPARK_COLORS.length],
+          delay: `${(idx % 3) * 30}ms`,
         };
       }),
     []
@@ -59,42 +51,41 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
       role="dialog"
       aria-modal="true"
       aria-label={data.title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xs rounded-3xl bg-slate-900/95 border-2 border-amber-400/50 p-6 text-center text-white shadow-[0_0_50px_rgba(250,204,21,0.28)] animate-pop-in overflow-visible"
+        className="relative w-full max-w-xs rounded-2xl bg-[#0c1118]/85 backdrop-blur-xl border border-white/15 p-5 text-center text-white shadow-[0_18px_48px_rgba(2,6,23,0.65)] animate-pop-in overflow-visible"
       >
-        {/* 24 Radial CSS Confetti / Spark Particles */}
-        <div className="pointer-events-none absolute left-1/2 top-14 z-0">
-          {particles.map((p) => (
+        {/* Subtle 14-Spark Hairline Accent */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-0">
+          {sparks.map((s) => (
             <span
-              key={p.id}
-              className="absolute left-0 top-0 rounded-xs animate-particle-burst"
+              key={s.id}
+              className="absolute left-0 top-0 w-[2px] h-[7px] rounded-full animate-particle-burst"
               style={
                 {
-                  width: p.size,
-                  height: p.size,
-                  backgroundColor: p.color,
-                  animationDelay: p.delay,
-                  '--tx': p.tx,
-                  '--ty': p.ty,
+                  backgroundColor: s.color,
+                  animationDelay: s.delay,
+                  '--tx': s.tx,
+                  '--ty': s.ty,
                 } as React.CSSProperties
               }
             />
           ))}
         </div>
 
-        {/* Bouncing Glowing Circular Badge */}
-        <div className="relative z-10 mx-auto mb-3.5 w-20 h-20 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-4 border-white/80 shadow-[0_0_28px_rgba(250,204,21,0.7)] flex items-center justify-center text-4xl animate-bounce">
+        {/* Compact UNLOCKED Pill Header */}
+        <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-extrabold uppercase tracking-widest text-amber-300 mb-3">
           <span aria-hidden="true">{badgeIcon}</span>
+          <span>UNLOCKED</span>
         </div>
 
-        <h3 className="relative z-10 font-display text-2xl font-bold uppercase tracking-wide text-amber-300 drop-shadow-sm">
-          {data.title}
-        </h3>
-        <p className="relative z-10 mt-1 mb-5 text-sm font-extrabold text-slate-100">
+        <h3 className="relative z-10 font-display text-xl font-bold text-white leading-snug">
           {data.subtitle}
+        </h3>
+        <p className="relative z-10 mt-0.5 mb-4 text-xs font-semibold text-slate-300">
+          {data.title === 'UNLOCKED!' ? 'Added to your collection' : data.title}
         </p>
 
         <button
@@ -103,9 +94,9 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
             soundFx.playUiClick();
             onClose();
           }}
-          className="relative z-10 w-full py-2.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-110 active:translate-y-[2px] text-white font-display font-bold text-base tracking-wide shadow-[0_4px_0_#047857] active:shadow-none transition cursor-pointer"
+          className="relative z-10 w-full py-2.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-[1px] text-slate-950 font-extrabold text-sm tracking-wide transition cursor-pointer"
         >
-          Awesome!
+          Continue
         </button>
       </div>
     </div>
