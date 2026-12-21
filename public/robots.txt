@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://turf-rush-3d.vercel.app/sitemap.xml
