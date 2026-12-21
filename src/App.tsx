@@ -17,6 +17,10 @@ import { MainMenuOverlay, type MenuModalType } from './components/MainMenuOverla
 import { MatchSummaryOverlay, type MatchSummaryData } from './components/MatchSummaryOverlay';
 import { PaperCanvas } from './components/PaperCanvas';
 import { SettingsModal } from './components/SettingsModal';
+import {
+  UnlockCelebration,
+  type UnlockCelebrationData,
+} from './components/UnlockCelebration';
 import { WorldConquestMap } from './components/WorldConquestMap';
 import {
   getActivePlayerRenderRevealPercent,
@@ -191,6 +195,7 @@ export function App() {
   const [killBanners, setKillBanners] = useState<KillBannerItem[]>([]);
   const [capturePopups, setCapturePopups] = useState<CapturePopupSpawn[]>([]);
   const [resetToastVisible, setResetToastVisible] = useState(false);
+  const [celebration, setCelebration] = useState<UnlockCelebrationData | null>(null);
   const resetToastTimerRef = useRef<number | null>(null);
   const [transitionLevel, setTransitionLevel] = useState<ReturnType<typeof getLevelConfig> | null>(
     null
@@ -315,6 +320,12 @@ export function App() {
           coins: prev.coins + (reward.coins ?? 0),
         };
         return reward.unlockHero ? reconcileInventoryWithReveal(withCoins, nextReveal) : withCoins;
+      });
+
+      setCelebration({
+        title: 'UNLOCKED!',
+        subtitle: reward.label,
+        kind: reward.unlockHero ? 'hero' : 'coins',
       });
     },
     [updateInventory]
@@ -688,6 +699,11 @@ export function App() {
         equippedRevealPct
       );
       setHud(engineRef.current.getHudSnapshot());
+      setCelebration({
+        title: 'UNLOCKED!',
+        subtitle: item.name,
+        kind: 'item',
+      });
     },
     [
       inventory.equippedSkinId,
@@ -727,6 +743,11 @@ export function App() {
         equippedRevealPct
       );
       setHud(engineRef.current.getHudSnapshot());
+      setCelebration({
+        title: 'UNLOCKED!',
+        subtitle: item.name,
+        kind: 'item',
+      });
     },
     [
       inventory.unlockedIds,
@@ -778,6 +799,11 @@ export function App() {
           equippedRevealPct
         );
         setHud(engineRef.current.getHudSnapshot());
+        setCelebration({
+          title: 'UNLOCKED!',
+          subtitle: item.name,
+          kind: 'item',
+        });
         return true;
       } finally {
         soundEngine.setMutedForAd(false);
@@ -884,6 +910,11 @@ export function App() {
         if (advance.newlyUnlocked) {
           newlyUnlockedMeshId = `mesh_${advance.character.meshKind}`;
           sdkBridge.happytime();
+          setCelebration({
+            title: 'HERO UNLOCKED!',
+            subtitle: advance.character.name,
+            kind: 'hero',
+          });
         }
 
         const activePct = getActivePlayerRenderRevealPercent(advance.nextState);
@@ -1138,6 +1169,10 @@ export function App() {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-emerald-600 border-2 border-emerald-400 text-white text-xs sm:text-sm font-extrabold shadow-lg">
           Game progress reset!
         </div>
+      )}
+
+      {celebration && (
+        <UnlockCelebration data={celebration} onClose={() => setCelebration(null)} />
       )}
 
       {activeModal === 'guide' && <GuideModal onClose={() => setActiveModal('none')} />}

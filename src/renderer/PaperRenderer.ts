@@ -1670,7 +1670,10 @@ export class PaperRenderer {
         }
 
         const captureVis = this.playerVisuals.get(ev.entityId);
-        if (captureVis) captureVis.cheekSurgeTimer = 0.85;
+        if (captureVis) {
+          captureVis.cheekSurgeTimer = 0.85;
+          this.resetTrail(captureVis, ev.x, ev.z);
+        }
 
         if (ev.entityId === playerId) {
           if (!hasSeenLoopGuide()) {
@@ -2404,6 +2407,7 @@ export class PaperRenderer {
         vis.visualAngle = subStepAngle;
         vis.visualRoll = p.roll;
         vis.hasVisualPose = true;
+        this.resetTrail(vis, p.x, p.z);
       } else {
         vis.visualX += (targetX - vis.visualX) * posAlpha;
         vis.visualZ += (targetZ - vis.visualZ) * posAlpha;
@@ -3377,22 +3381,52 @@ export class PaperRenderer {
     }
   }
 
+  private resetTrail(vis: PlayerVisual, originX: number, originZ: number): void {
+    const ox = Number.isFinite(originX) ? originX : 0;
+    const oz = Number.isFinite(originZ) ? originZ : 0;
+    const pos = vis.ribbonPos;
+    const corePos = vis.ribbonCorePos;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] = ox;
+      pos[i + 1] = 0.12;
+      pos[i + 2] = oz;
+      corePos[i] = ox;
+      corePos[i + 1] = 0.17;
+      corePos[i + 2] = oz;
+    }
+    (vis.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (vis.ribbonCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    vis.ribbonGeo.setDrawRange(0, 0);
+    vis.ribbonCoreGeo.setDrawRange(0, 0);
+    vis.ribbonMesh.visible = false;
+    vis.ribbonCoreMesh.visible = false;
+  }
+
   private updateRibbonMesh(vis: PlayerVisual, p: PaperPlayer, headX: number, headZ: number): void {
     const pts = p.trailPoints;
     if (pts.length === 0) {
-      vis.ribbonMesh.visible = false;
-      vis.ribbonCoreMesh.visible = false;
-      vis.ribbonGeo.setDrawRange(0, 0);
-      vis.ribbonCoreGeo.setDrawRange(0, 0);
+      if (vis.ribbonMesh.visible || vis.ribbonCoreMesh.visible) {
+        this.resetTrail(vis, headX, headZ);
+      }
+      return;
+    }
+
+    if (!Number.isFinite(headX) || !Number.isFinite(headZ)) {
+      return;
+    }
+    const lastSample = pts[pts.length - 1];
+    if (
+      !Number.isFinite(lastSample.x) ||
+      !Number.isFinite(lastSample.z) ||
+      Math.hypot(headX - lastSample.x, headZ - lastSample.z) > 18
+    ) {
+      this.resetTrail(vis, headX, headZ);
       return;
     }
 
     const totalPts = Math.min(MAX_RIBBON_SEGMENTS + 1, pts.length + 1);
     if (totalPts < 2) {
-      vis.ribbonMesh.visible = false;
-      vis.ribbonCoreMesh.visible = false;
-      vis.ribbonGeo.setDrawRange(0, 0);
-      vis.ribbonCoreGeo.setDrawRange(0, 0);
+      this.resetTrail(vis, headX, headZ);
       return;
     }
 

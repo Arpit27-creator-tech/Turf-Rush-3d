@@ -1265,7 +1265,7 @@ export class PaperEngine {
           } else {
             const lastPt = pts[pts.length - 1];
             const dSq = (sx - lastPt.x) * (sx - lastPt.x) + (sz - lastPt.z) * (sz - lastPt.z);
-            if (dSq >= 0.25) {
+            if (Number.isFinite(dSq) && dSq >= 0.25 && dSq <= 16 * 16) {
               pts.push({ x: sx, z: sz });
             }
           }
@@ -1645,6 +1645,13 @@ export class PaperEngine {
     }
   }
 
+  private resetPlayerTrail(player: PaperPlayer, originX: number, originZ: number): void {
+    player.trailPoints.length = 0;
+    player.trailCells.length = 0;
+    player.lastPx = this.worldToGrid(originX);
+    player.lastPy = this.worldToGrid(originZ);
+  }
+
   private captureLoop(player: PaperPlayer): void {
     const id = player.id;
     let newlyClaimed = 0;
@@ -1692,8 +1699,7 @@ export class PaperEngine {
         }
       }
     }
-    player.trailCells.length = 0;
-    player.trailPoints.length = 0;
+    this.resetPlayerTrail(player, player.x, player.z);
 
     const bMinX = Math.max(0, player.minPx - 1);
     const bMaxX = Math.min(GRID_RES - 1, player.maxPx + 1);
