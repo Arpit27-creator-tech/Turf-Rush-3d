@@ -55,6 +55,7 @@ import {
   TOTAL_CONQUEST_COUNTRIES,
 } from './game/worldConquest';
 import { PaperEngine, type PaperEvent, type PaperHudSnapshot } from './game/PaperEngine';
+import { audioManager } from './utils/audioManager';
 import type { CapturePopupSpawn, PaperRenderer } from './renderer/PaperRenderer';
 
 const DevToolsGate = DEV_TOOLS_ENABLED
@@ -223,11 +224,25 @@ export function App() {
     );
     soundEngine.setSfxEnabled(inventory.settings.sfxEnabled);
     soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
+    audioManager.setMuted(soundEngine.isMuted());
     rendererRef.current?.setQuality(inventory.settings.graphicsQuality);
     void sdkBridge.init((adMuted) => {
       soundEngine.setMutedForAd(adMuted);
       soundFx.setMuted(adMuted || soundEngine.isMuted() || !sfxEnabledRef.current);
+      audioManager.setPausedForAd(adMuted);
     });
+
+    const unlockBgm = () => {
+      audioManager.unlockAndPlay();
+    };
+    window.addEventListener('pointerdown', unlockBgm, { once: true, passive: true });
+    window.addEventListener('keydown', unlockBgm, { once: true, passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockBgm);
+      window.removeEventListener('keydown', unlockBgm);
+      audioManager.dispose();
+    };
     // Initial mount sync only; subsequent updates happen in handlers
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -277,6 +292,10 @@ export function App() {
     const nextMuted = soundEngine.toggleMute();
     setMuted(nextMuted);
     soundFx.setMuted(nextMuted || !inventory.settings.sfxEnabled);
+    audioManager.setMuted(nextMuted);
+    if (!nextMuted) {
+      audioManager.unlockAndPlay();
+    }
   }, [inventory.settings.sfxEnabled]);
 
   const handleUpdateSettings = useCallback(
@@ -403,6 +422,7 @@ export function App() {
     (levelNumber: number) => {
       soundEngine.unlock();
       soundEngine.playUiClick();
+      audioManager.unlockAndPlay();
       if (victoryDelayTimerRef.current !== null) {
         window.clearTimeout(victoryDelayTimerRef.current);
         victoryDelayTimerRef.current = null;
@@ -767,6 +787,7 @@ export function App() {
       soundFx.unlock();
       soundEngine.setMutedForAd(true);
       soundFx.setMuted(true);
+      audioManager.setPausedForAd(true);
       try {
         await new Promise<void>((resolve) => {
           window.setTimeout(resolve, 900);
@@ -808,6 +829,7 @@ export function App() {
       } finally {
         soundEngine.setMutedForAd(false);
         soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
+        audioManager.setPausedForAd(false);
         soundEngine.playLevelUp();
       }
     },
@@ -827,6 +849,7 @@ export function App() {
     soundFx.unlock();
     soundEngine.setMutedForAd(true);
     soundFx.setMuted(true);
+    audioManager.setPausedForAd(true);
     try {
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, 850);
@@ -840,6 +863,7 @@ export function App() {
     } finally {
       soundEngine.setMutedForAd(false);
       soundFx.setMuted(soundEngine.isMuted() || !inventory.settings.sfxEnabled);
+      audioManager.setPausedForAd(false);
       soundEngine.playCapture(4);
     }
   }, [inventory.settings.sfxEnabled]);
