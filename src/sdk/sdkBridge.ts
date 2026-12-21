@@ -29,6 +29,8 @@ class SdkBridge {
 
   private getSdk(): CrazyGamesSdkV3 | null {
     if (typeof window === 'undefined') return null;
+    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    if (cap?.isNativePlatform?.()) return null;
     return (window as CrazyGamesWindow).CrazyGames?.SDK ?? null;
   }
 

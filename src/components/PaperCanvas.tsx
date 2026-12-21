@@ -159,6 +159,8 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (heldKeys.delete(e.code)) {
         updateKeyboardSteering();
       }

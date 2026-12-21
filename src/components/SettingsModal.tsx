@@ -11,12 +11,15 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import type { GameSettings, GraphicsQuality } from '../game/cosmetics';
+import type { Reward } from '../utils/redeemCodes';
+import { RedeemCodeBox } from './RedeemCodeBox';
 
 interface SettingsModalProps {
   muted: boolean;
   onToggleMute: () => void;
   settings: GameSettings;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onGrantReward: (reward: Reward) => void;
   onResetGame: () => void;
   onClose: () => void;
 }
@@ -26,6 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleMute,
   settings,
   onUpdateSettings,
+  onGrantReward,
   onResetGame,
   onClose,
 }) => {
@@ -164,6 +168,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>Sharp (1.6x)</span>
             </div>
           </div>
+
+          {/* Client-side Promo / Redeem Code Box */}
+          <RedeemCodeBox onGrantReward={onGrantReward} />
 
           {/* Two-Step Reset Game Progress */}
           <div className="pt-2 border-t-2 border-slate-200">

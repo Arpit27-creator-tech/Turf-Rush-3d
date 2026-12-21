@@ -25,10 +25,12 @@ import {
   loadCharacterRevealState,
   recordLevelCompletionForReveal,
   saveCharacterRevealState,
+  setCharacterRevealPercentDev,
   type CharacterRevealState,
   type RevealAdvanceResult,
   type RevealCharacterDef,
 } from './game/characterReveal';
+import type { Reward } from './utils/redeemCodes';
 import {
   ALL_COSMETICS,
   CHARACTER_SKINS,
@@ -288,6 +290,31 @@ export function App() {
           engineRef.current.setTurnSensitivity(nextSettings.steeringSensitivity);
         }
         return { ...prev, settings: nextSettings };
+      });
+    },
+    [updateInventory]
+  );
+
+  const handleGrantRedeemReward = useCallback(
+    (reward: Reward) => {
+      soundFx.unlock();
+      soundFx.playVictoryFanfare();
+
+      let nextReveal = revealStateRef.current;
+      if (reward.unlockHero) {
+        const normalizedHeroId = reward.unlockHero.replace(/-/g, '_');
+        nextReveal = setCharacterRevealPercentDev(nextReveal, normalizedHeroId, 100);
+        revealStateRef.current = nextReveal;
+        setRevealState(nextReveal);
+        saveCharacterRevealState(nextReveal);
+      }
+
+      updateInventory((prev) => {
+        const withCoins: PlayerInventoryState = {
+          ...prev,
+          coins: prev.coins + (reward.coins ?? 0),
+        };
+        return reward.unlockHero ? reconcileInventoryWithReveal(withCoins, nextReveal) : withCoins;
       });
     },
     [updateInventory]
@@ -1101,6 +1128,7 @@ export function App() {
           onToggleMute={handleToggleMute}
           settings={inventory.settings}
           onUpdateSettings={handleUpdateSettings}
+          onGrantReward={handleGrantRedeemReward}
           onResetGame={handleResetGame}
           onClose={() => setActiveModal('none')}
         />
