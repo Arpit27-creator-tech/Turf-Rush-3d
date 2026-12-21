@@ -3441,14 +3441,21 @@ export class PaperRenderer {
     const outerY = 0.12;
     const innerY = 0.17;
 
-    // Resample polyline through zero-allocation Catmull-Rom spline for smooth curved glowing ribbons
-    const rawCount = pts.length + 1;
+    const MAX_SEGMENT_GAP = 12;
+    const MAX_SEGMENT_GAP_SQ = MAX_SEGMENT_GAP * MAX_SEGMENT_GAP;
+
+    // Build contiguous linear polyline [oldest ... newest] capped cleanly from the tail
+    // so long trails never truncate before headX/headZ and bridge across the map.
+    const maxRawPts = MAX_RIBBON_SEGMENTS - 1;
+    const startIdx = Math.max(0, pts.length - maxRawPts);
+    const activeCount = pts.length - startIdx;
+    const rawCount = activeCount + 1;
     let smoothCount = 0;
     const subdivs = rawCount > 2 && rawCount * 2 <= MAX_RIBBON_SEGMENTS ? 2 : 1;
 
-    for (let i = 0; i < rawCount - 1 && smoothCount < MAX_RIBBON_SEGMENTS; i++) {
-      const p0x = i > 0 ? pts[i - 1].x : pts[0].x;
-      const p0z = i > 0 ? pts[i - 1].z : pts[0].z;
+    for (let i = startIdx; i < pts.length && smoothCount < MAX_RIBBON_SEGMENTS; i++) {
+      const p0x = i > startIdx ? pts[i - 1].x : pts[startIdx].x;
+      const p0z = i > startIdx ? pts[i - 1].z : pts[startIdx].z;
       const p1x = pts[i].x;
       const p1z = pts[i].z;
       const p2x = i + 1 < pts.length ? pts[i + 1].x : headX;
@@ -3456,8 +3463,16 @@ export class PaperRenderer {
       const p3x = i + 2 < pts.length ? pts[i + 2].x : headX;
       const p3z = i + 2 < pts.length ? pts[i + 2].z : headZ;
 
-      for (let s = 0; s < subdivs && smoothCount < MAX_RIBBON_SEGMENTS; s++) {
-        const t = s / subdivs;
+      const stepGapSq = (p2x - p1x) * (p2x - p1x) + (p2z - p1z) * (p2z - p1z);
+      const allowSubdiv =
+        subdivs > 1 &&
+        Number.isFinite(stepGapSq) &&
+        stepGapSq <= MAX_SEGMENT_GAP_SQ &&
+        smoothCount + subdivs < MAX_RIBBON_SEGMENTS;
+
+      const localSubdivs = allowSubdiv ? subdivs : 1;
+      for (let s = 0; s < localSubdivs && smoothCount < MAX_RIBBON_SEGMENTS; s++) {
+        const t = s / localSubdivs;
         if (t === 0) {
           _smoothTrailX[smoothCount] = p1x;
           _smoothTrailZ[smoothCount] = p1z;
@@ -3484,6 +3499,11 @@ export class PaperRenderer {
     _smoothTrailZ[smoothCount] = headZ;
     smoothCount++;
 
+    const debugEnabled =
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { __trailDebug?: boolean }).__trailDebug);
+    let maxGapFound = 0;
+
     let segIdx = 0;
     const totalSmoothSegs = smoothCount - 1;
     for (let i = 0; i < totalSmoothSegs && segIdx < MAX_RIBBON_SEGMENTS; i++) {
@@ -3491,11 +3511,42 @@ export class PaperRenderer {
       const az = _smoothTrailZ[i];
       const bx = _smoothTrailX[i + 1];
       const bz = _smoothTrailZ[i + 1];
-      const segDx = bx - ax;
-      const segDz = bz - az;
-      if (segDx * segDx + segDz * segDz < 0.015 && i < totalSmoothSegs - 1) {
+      if (
+        !Number.isFinite(ax) ||
+        !Number.isFinite(az) ||
+        !Number.isFinite(bx) ||
+        !Number.isFinite(bz)
+      ) {
         continue;
       }
+
+      const segDx = bx - ax;
+      const segDz = bz - az;
+      const segLenSq = segDx * segDx + segDz * segDz;
+
+      // Guard zero-length / overlapping points so normals never divide by zero
+      if (segLenSq < 1e-6 || (segLenSq < 0.015 && i < totalSmoothSegs - 1)) {
+        continue;
+      }
+
+      // Split trail on discontinuous gaps/teleports instead of bridging with a quad
+      if (segLenSq > MAX_SEGMENT_GAP_SQ) {
+        const gapDist = Math.sqrt(segLenSq);
+        if (gapDist > maxGapFound) maxGapFound = gapDist;
+        if (debugEnabled) {
+          console.warn('[trailDebug] gap > threshold', {
+            playerId: p.id,
+            pointCount: pts.length,
+            headIdx: pts.length,
+            gap: Number(gapDist.toFixed(2)),
+          });
+        }
+        continue;
+      }
+
+      const segLen = Math.sqrt(segLenSq);
+      const dirX = segDx / segLen;
+      const dirZ = segDz / segLen;
 
       const prevX = i > 0 ? _smoothTrailX[i - 1] : ax;
       const prevZ = i > 0 ? _smoothTrailZ[i - 1] : az;
@@ -3504,25 +3555,35 @@ export class PaperRenderer {
 
       let t1x = bx - prevX;
       let t1z = bz - prevZ;
-      let l1 = Math.hypot(t1x, t1z);
-      if (l1 < 0.05) {
-        t1x = segDx;
-        t1z = segDz;
-        l1 = Math.hypot(t1x, t1z) || 1;
+      const l1Sq = t1x * t1x + t1z * t1z;
+      if (l1Sq < 1e-6 || l1Sq > MAX_SEGMENT_GAP_SQ * 4) {
+        t1x = dirX;
+        t1z = dirZ;
+      } else {
+        const l1 = Math.sqrt(l1Sq);
+        t1x /= l1;
+        t1z /= l1;
       }
-      t1x /= l1;
-      t1z /= l1;
 
       let t2x = nextX - ax;
       let t2z = nextZ - az;
-      let l2 = Math.hypot(t2x, t2z);
-      if (l2 < 0.05) {
-        t2x = segDx;
-        t2z = segDz;
-        l2 = Math.hypot(t2x, t2z) || 1;
+      const l2Sq = t2x * t2x + t2z * t2z;
+      if (l2Sq < 1e-6 || l2Sq > MAX_SEGMENT_GAP_SQ * 4) {
+        t2x = dirX;
+        t2z = dirZ;
+      } else {
+        const l2 = Math.sqrt(l2Sq);
+        t2x /= l2;
+        t2z /= l2;
       }
-      t2x /= l2;
-      t2z /= l2;
+
+      // Guard sharp >90-degree reversals so quads never twist into an elbow spike
+      if (t1x * t2x + t1z * t2z < 0.15) {
+        t1x = dirX;
+        t1z = dirZ;
+        t2x = dirX;
+        t2z = dirZ;
+      }
 
       const taper1 = i < 3 ? 0.45 + 0.55 * ((i + 1) / 3) : 1;
       const taper2 = i + 1 < 3 ? 0.45 + 0.55 * ((i + 2) / 3) : 1;
@@ -3571,6 +3632,15 @@ export class PaperRenderer {
       corePos[base + 10] = innerY;
       corePos[base + 11] = bz + c2z;
       segIdx++;
+    }
+
+    if (debugEnabled && !p.isBot && Math.floor(this.elapsed * 4) !== Math.floor((this.elapsed - 0.016) * 4)) {
+      console.log('[trailDebug]', {
+        pointCount: pts.length,
+        headIdx: pts.length,
+        segCount: segIdx,
+        maxGap: Number(maxGapFound.toFixed(2)),
+      });
     }
 
     (vis.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
