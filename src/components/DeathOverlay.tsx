@@ -45,7 +45,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 mb-4">
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200/80 p-3">
+          <div className="clay-surface rounded-2xl p-3">
             <div className="flex items-center justify-center gap-1 text-[10px] font-extrabold uppercase text-slate-400 mb-1">
               <Crown className="w-3 h-3 text-amber-500" />
               Area
@@ -58,7 +58,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200/80 p-3">
+          <div className="clay-surface rounded-2xl p-3">
             <div className="flex items-center justify-center gap-1 text-[10px] font-extrabold uppercase text-slate-400 mb-1">
               <Skull className="w-3 h-3 text-rose-500" />
               Kills
@@ -68,7 +68,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200/80 p-3">
+          <div className="clay-surface rounded-2xl p-3">
             <div className="flex items-center justify-center gap-1 text-[10px] font-extrabold uppercase text-slate-400 mb-1">
               <Coins className="w-3 h-3 text-amber-500" />
               Coins
@@ -89,7 +89,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
               type="button"
               disabled={adBusy}
               onClick={handleExtraLife}
-              className="w-full py-3.5 px-4 rounded-2xl font-display font-bold text-base text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 active:scale-[0.98] transition flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(245,158,11,0.35)] border-b-4 border-orange-700 cursor-pointer disabled:opacity-70"
+              className="clay-btn-amber w-full py-3.5 px-4 rounded-2xl font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
             >
               <Film className="w-5 h-5" />
               {adBusy ? 'Loading Ad...' : 'EXTRA LIFE (Watch Ad)'}
@@ -99,7 +99,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
           <button
             type="button"
             onClick={onPlayAgain}
-            className="w-full py-3.5 px-4 rounded-2xl font-display font-bold text-lg text-white bg-gradient-to-r from-emerald-500 to-sky-500 hover:brightness-105 active:scale-[0.98] transition flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(16,185,129,0.3)] border-b-4 border-emerald-700 cursor-pointer"
+            className="arcade-btn-primary w-full py-3.5 px-4 rounded-2xl font-display font-bold text-lg flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-5 h-5" />
             Play Again
@@ -108,7 +108,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
           <button
             type="button"
             onClick={onBackToMenu}
-            className="w-full py-2.5 px-4 rounded-xl font-bold text-sm text-slate-600 bg-slate-100 hover:bg-slate-200/80 transition flex items-center justify-center gap-1.5 cursor-pointer"
+            className="arcade-btn-white w-full py-2.5 px-4 rounded-xl font-bold text-sm text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Home className="w-4 h-4" />
             Main Menu

@@ -155,10 +155,10 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
       <div className="flex items-center justify-center my-auto min-h-0">
         <form
           onSubmit={handleSubmit}
-          className={`pointer-events-auto bg-[#F8FAFC] border border-slate-200/90 shadow-[0_24px_60px_rgba(2,6,23,0.35)] w-full max-w-md text-center overflow-y-auto ${
+          className={`pointer-events-auto arcade-card w-full max-w-md text-center overflow-y-auto ${
             isCompact
-              ? 'max-h-[calc(100dvh-76px)] rounded-2xl p-3.5'
-              : 'rounded-3xl p-5 sm:p-7'
+              ? 'max-h-[calc(100dvh-76px)] rounded-3xl p-3.5'
+              : 'rounded-[28px] p-5 sm:p-7'
           }`}
         >
           <div className={isCompact ? 'mb-2' : 'mb-4'}>
@@ -211,7 +211,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               onChange={(e) => onNicknameChange(e.target.value)}
               placeholder="Player"
               aria-label="Nickname"
-              className={`w-full px-3.5 rounded-2xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 font-extrabold focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition ${
+              className={`w-full px-3.5 rounded-2xl clay-input text-slate-900 placeholder-slate-400 font-extrabold focus:outline-none focus:ring-2 focus:ring-sky-500/30 transition ${
                 isCompact ? 'py-1.5 text-sm' : 'px-4 py-2.5 text-base'
               }`}
             />
@@ -221,7 +221,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           <button
             type="button"
             onClick={() => onOpenModal('level')}
-            className={`w-full rounded-2xl bg-slate-100/90 hover:bg-white border border-slate-200 hover:border-sky-300 flex items-center justify-between gap-2.5 text-left transition cursor-pointer group shadow-xs ${
+            className={`w-full rounded-2xl clay-surface hover:brightness-[1.02] active:scale-[0.99] flex items-center justify-between gap-2.5 text-left transition cursor-pointer group ${
               isCompact ? 'mb-2 p-2' : 'mb-4 p-3 gap-3'
             }`}
           >
@@ -270,12 +270,12 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             </div>
           </button>
 
-          {/* Next Unlockable Character Reveal Bar (Dark-slate focal meter against light card) */}
+          {/* Next Unlockable Character Reveal Bar (Light clay meter matching card) */}
           {nextUnlock.character ? (
             <button
               type="button"
               onClick={() => onOpenModal('character')}
-              className={`w-full rounded-2xl bg-slate-900 border border-slate-800 text-white flex items-center gap-3 text-left hover:bg-slate-800 transition cursor-pointer shadow-sm ${
+              className={`w-full rounded-2xl clay-surface text-slate-900 flex items-center gap-3 text-left hover:brightness-[1.02] active:scale-[0.99] transition cursor-pointer ${
                 isCompact ? 'mb-2 px-3 py-1.5' : 'mb-4 px-3.5 py-2.5'
               }`}
             >
@@ -287,25 +287,24 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between text-xs font-extrabold gap-2">
-                  <span className="truncate text-white">
+                  <span className="truncate text-slate-900">
                     Next Unlock: {nextUnlock.character.name}
                   </span>
-                  <span className="text-amber-300 font-tabular shrink-0">
+                  <span className="text-amber-600 font-tabular shrink-0">
                     {nextUnlock.revealPercent}%
                   </span>
                 </div>
-                <div className="text-[11px] font-semibold text-slate-300 mt-0.5">
+                <div className="text-[11px] font-bold text-slate-500 mt-0.5">
                   {nextUnlock.remainingLevels} level
                   {nextUnlock.remainingLevels === 1 ? '' : 's'} left to unlock (Lv.
                   {nextUnlock.character.startLevel}–{nextUnlock.character.endLevel})
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-white/15 mt-1.5 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-slate-200/90 mt-1.5 overflow-hidden shadow-[inset_1px_1px_3px_rgba(15,23,42,0.12)]">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
                       width: `${nextUnlock.revealPercent}%`,
                       backgroundColor: nextUnlock.character.trueColor,
-                      boxShadow: `0 0 10px ${nextUnlock.character.trueColor}`,
                     }}
                   />
                 </div>
@@ -315,7 +314,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             <button
               type="button"
               onClick={() => onOpenModal('character')}
-              className="w-full mb-4 px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 text-amber-300 flex items-center justify-between text-xs font-extrabold hover:bg-slate-800 transition cursor-pointer"
+              className="w-full mb-4 px-3.5 py-2.5 rounded-2xl clay-surface text-amber-700 flex items-center justify-between text-xs font-extrabold hover:brightness-[1.02] transition cursor-pointer"
             >
               <span>All Chapter Heroes Unlocked!</span>
               <span>100%</span>
@@ -325,7 +324,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           {/* Primary PLAY Button */}
           <button
             type="submit"
-            className={`w-full rounded-2xl font-display font-bold tracking-wide text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-105 active:translate-y-[3px] transition flex items-center justify-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_5px_0_#047857] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_0_#047857] cursor-pointer ${
+            className={`arcade-btn-primary w-full rounded-2xl font-display font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer ${
               isCompact ? 'py-2.5 text-lg mb-2.5' : 'py-3.5 text-xl mb-3.5'
             }`}
           >
@@ -338,7 +337,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             <button
               type="button"
               onClick={() => onOpenModal('skin')}
-              className="py-2.5 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none transition flex items-center gap-2.5 text-left cursor-pointer"
+              className="arcade-btn-white py-2.5 px-3 rounded-2xl flex items-center gap-2.5 text-left cursor-pointer"
             >
               <span
                 className="w-8 h-8 rounded-xl shrink-0 border border-black/10 shadow-xs flex items-center justify-center"
@@ -359,7 +358,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             <button
               type="button"
               onClick={() => onOpenModal('character')}
-              className="py-2.5 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none transition flex items-center gap-2.5 text-left cursor-pointer"
+              className="arcade-btn-white py-2.5 px-3 rounded-2xl flex items-center gap-2.5 text-left cursor-pointer"
             >
               <span className="w-8 h-8 rounded-xl shrink-0 bg-sky-100 border border-sky-200 flex items-center justify-center">
                 <Box className="w-4 h-4 text-sky-600" />

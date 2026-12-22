@@ -60,7 +60,7 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xs rounded-2xl bg-[#0c1118]/85 backdrop-blur-xl border border-white/15 p-5 text-center text-white shadow-[0_18px_48px_rgba(2,6,23,0.65)] animate-pop-in overflow-visible"
+        className="relative w-full max-w-xs rounded-3xl arcade-card p-5 text-center text-slate-900 animate-pop-in overflow-visible"
       >
         {/* Subtle 14-Spark Hairline Accent */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-0">
@@ -81,15 +81,15 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
         </div>
 
         {/* Compact UNLOCKED Pill Header */}
-        <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-extrabold uppercase tracking-widest text-amber-300 mb-3">
+        <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-200 text-[10px] font-extrabold uppercase tracking-widest text-amber-800 mb-3">
           <span aria-hidden="true">{badgeIcon}</span>
           <span>UNLOCKED</span>
         </div>
 
-        <h3 className="relative z-10 font-display text-xl font-bold text-white leading-snug">
+        <h3 className="relative z-10 font-display text-xl font-bold text-slate-900 leading-snug">
           {data.subtitle}
         </h3>
-        <p className="relative z-10 mt-0.5 mb-4 text-xs font-semibold text-slate-300">
+        <p className="relative z-10 mt-0.5 mb-4 text-xs font-semibold text-slate-500">
           {data.title === 'UNLOCKED!' ? 'Added to your collection' : data.title}
         </p>
 
@@ -99,7 +99,7 @@ export const UnlockCelebration: React.FC<UnlockCelebrationProps> = ({ data, onCl
             soundFx.playUiClick();
             onClose();
           }}
-          className="relative z-10 w-full py-2.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 active:translate-y-[1px] text-slate-950 font-extrabold text-sm tracking-wide transition cursor-pointer"
+          className="clay-btn-amber relative z-10 w-full py-2.5 px-5 rounded-xl font-extrabold text-sm tracking-wide cursor-pointer"
         >
           Continue
         </button>

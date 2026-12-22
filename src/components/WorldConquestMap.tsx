@@ -354,7 +354,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center world-conquest-backdrop bg-slate-900/45 backdrop-blur-xs">
-      <div className="world-conquest-modal bg-[#F8FAFC] text-slate-900 border-2 border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div className="world-conquest-modal arcade-card flex flex-col overflow-hidden">
         {/* Top Header */}
         <div
           className={`border-b-2 border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0 ${
@@ -416,7 +416,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 onClose();
               }}
               aria-label="Close World Conquest Map"
-              className="w-10 h-10 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none flex items-center justify-center text-slate-700 cursor-pointer transition shrink-0"
+              className="arcade-btn-white w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -445,12 +445,12 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                   key={vp.id}
                   type="button"
                   onClick={() => handleContinentSelect(vp.id)}
-                  className={`rounded-xl border-2 text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
+                  className={`rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
                     isCompactModal ? 'px-2.5 py-1' : 'px-3 py-1.5'
                   } ${
                     active
-                      ? 'bg-sky-500 text-white border-sky-600 shadow-[0_3px_0_#0369A1]'
-                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-[0_3px_0_#CBD5E1]'
+                      ? 'clay-btn-sky'
+                      : 'arcade-btn-white text-slate-700'
                   }`}
                 >
                   <span>{vp.label}</span>
@@ -469,18 +469,18 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
           <button
             type="button"
             onClick={handleJumpToNextTarget}
-            className={`rounded-xl bg-sky-100 hover:bg-sky-200/80 border-2 border-sky-300 text-sky-800 shadow-[0_3px_0_#7DD3FC] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+            className={`clay-btn-sky rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 ${
               isCompactModal ? 'px-2.5 py-1' : 'px-3 py-1.5'
             }`}
           >
-            <Target className="w-3.5 h-3.5 text-sky-600" />
+            <Target className="w-3.5 h-3.5 text-white" />
             <span>Next: {nextTargetCountry.name}</span>
           </button>
         </div>
 
         {/* Daylight Ocean Interactive SVG World Map Viewport */}
         <div className="px-3 sm:px-6 pb-3 flex-1 min-h-0 flex flex-col">
-          <div className="relative flex-1 min-h-0 bg-gradient-to-b from-sky-100 to-sky-200 border-2 border-slate-200 rounded-2xl overflow-hidden shadow-inner">
+          <div className="relative flex-1 min-h-0 bg-gradient-to-b from-sky-100 to-sky-200 border border-white/80 rounded-2xl overflow-hidden shadow-[inset_3px_4px_10px_rgba(14,116,144,0.16),inset_-3px_-3px_8px_rgba(255,255,255,0.65)]">
             <svg
               ref={svgRef}
               viewBox={viewBoxString}
@@ -743,7 +743,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
             </svg>
 
             {/* Compact Light Legend Pill (bottom-left of daylight ocean viewport) */}
-            <div className="hidden sm:flex absolute bottom-3 left-3 px-3 py-1.5 rounded-full bg-white/90 border-2 border-slate-200 backdrop-blur-xs items-center gap-3 text-[11px] font-extrabold text-slate-700 pointer-events-none shadow-sm">
+            <div className="hidden sm:flex paper-pill absolute bottom-3 left-3 px-3 py-1.5 rounded-full items-center gap-3 text-[11px] font-extrabold text-slate-700 pointer-events-none">
               <span className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-slate-500" />
                 Available
@@ -768,7 +768,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 type="button"
                 onClick={() => handleZoomBy(1.35)}
                 aria-label="Zoom in"
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none text-slate-800 flex items-center justify-center cursor-pointer transition"
+                className="arcade-btn-white w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -776,7 +776,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 type="button"
                 onClick={() => handleZoomBy(1 / 1.35)}
                 aria-label="Zoom out"
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none text-slate-800 flex items-center justify-center cursor-pointer transition"
+                className="arcade-btn-white w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -785,7 +785,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                 onClick={handleResetZoom}
                 aria-label="Reset map view"
                 title="Reset view"
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none text-slate-800 flex items-center justify-center cursor-pointer transition"
+                className="arcade-btn-white w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -843,7 +843,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                   soundEngine.playUiClick();
                   onPlayLevel(selectedCountry.levelNumber);
                 }}
-                className="py-2 px-4 rounded-xl font-display font-bold text-sm tracking-wide text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-105 active:translate-y-[2px] active:shadow-none transition flex items-center justify-center gap-1.5 shadow-[0_3px_0_#047857] cursor-pointer shrink-0"
+                className="arcade-btn-primary py-2 px-4 rounded-xl font-display font-bold text-sm tracking-wide flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
                 PLAY
@@ -937,7 +937,7 @@ export const WorldConquestMap: React.FC<WorldConquestMapProps> = ({
                     soundEngine.playUiClick();
                     onPlayLevel(selectedCountry.levelNumber);
                   }}
-                  className="flex-1 sm:flex-initial py-2.5 px-6 rounded-xl font-display font-bold text-base tracking-wide text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:brightness-105 active:translate-y-[2px] active:shadow-none transition flex items-center justify-center gap-2 shadow-[0_4px_0_#047857] cursor-pointer"
+                  className="arcade-btn-primary flex-1 sm:flex-initial py-2.5 px-6 rounded-xl font-display font-bold text-base tracking-wide flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-white" />
                   PLAY

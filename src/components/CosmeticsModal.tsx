@@ -89,7 +89,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border-2 border-amber-300 text-amber-800 text-sm font-extrabold font-tabular shadow-[0_2px_0_#FCD34D]">
+            <div className="clay-btn-amber inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-amber-950 text-sm font-extrabold font-tabular">
               <Coins className="w-4 h-4 text-amber-500" />
               {inventory.coins}
             </div>
@@ -124,10 +124,10 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                   soundEngine.playUiClick();
                   setCharTab(key);
                 }}
-                className={`py-2 rounded-xl border-2 text-[11px] sm:text-xs font-extrabold active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
+                className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold cursor-pointer ${
                   charTab === key
-                    ? 'bg-sky-500 text-white border-sky-600 shadow-[0_3px_0_#0369A1]'
-                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-[0_3px_0_#CBD5E1]'
+                    ? 'clay-btn-sky'
+                    : 'arcade-btn-white text-slate-700'
                 }`}
               >
                 {label}
@@ -236,7 +236,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                         className={`w-full py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
                           equipped
                             ? 'bg-sky-500 text-white cursor-default'
-                            : 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
+                            : 'clay-btn-sky cursor-pointer'
                         }`}
                       >
                         {equipped ? (
@@ -361,7 +361,7 @@ export const CosmeticsModal: React.FC<CosmeticsModalProps> = ({
                       className={`w-full py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
                         equipped
                           ? 'bg-sky-500 text-white cursor-default'
-                          : 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
+                          : 'clay-btn-sky cursor-pointer'
                       }`}
                     >
                       {equipped ? (

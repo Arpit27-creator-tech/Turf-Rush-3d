@@ -210,7 +210,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
         {/* Victory: Conquered Country Silhouette + Dropping Waving Flag + Stars */}
         {isClear && countrySvg && (
           <div
-            className={`flex items-center justify-center gap-3 bg-gradient-to-b from-sky-50 to-sky-100/80 border-2 border-slate-200 rounded-2xl ${
+            className={`flex items-center justify-center gap-3 clay-surface rounded-2xl ${
               isCompactMobile ? 'my-2 py-1.5 px-3' : 'my-3 gap-4 py-2.5 px-4'
             }`}
           >
@@ -287,7 +287,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
         {/* Animated Next Hero Unlock Progress Bar */}
         {isClear && heroForBar && (
           <div
-            className={`rounded-2xl bg-slate-900 border-2 border-slate-800 text-white flex items-center gap-2.5 text-left shadow-sm ${
+            className={`rounded-2xl clay-surface text-slate-900 flex items-center gap-2.5 text-left ${
               isCompactMobile ? 'mb-2 p-2' : 'mb-3.5 p-3 gap-3'
             }`}
           >
@@ -299,19 +299,19 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-                <span className="truncate flex items-center gap-1 text-white">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate flex items-center gap-1 text-slate-900">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   {heroForBar.name}
                 </span>
                 {revealProgress?.newlyUnlocked ? (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-extrabold">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-300 text-amber-950 font-extrabold">
                     UNLOCKED!
                   </span>
                 ) : (
-                  <span className="text-amber-300 font-tabular shrink-0">{barPct}%</span>
+                  <span className="text-amber-600 font-tabular shrink-0">{barPct}%</span>
                 )}
               </div>
-              <div className="h-2 w-full rounded-full bg-white/15 mt-1.5 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-slate-200/90 mt-1.5 overflow-hidden shadow-[inset_1px_1px_3px_rgba(15,23,42,0.12)]">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ease-out ${
                     revealProgress && revealProgress.gainedPercent > 0 ? 'animate-progress-glow' : ''
@@ -319,12 +319,11 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
                   style={{
                     width: `${barPct}%`,
                     backgroundColor: heroForBar.trueColor,
-                    boxShadow: `0 0 10px ${heroForBar.trueColor}`,
                   }}
                 />
               </div>
               {revealProgress && revealProgress.gainedPercent > 0 && (
-                <div className="text-[10px] font-bold text-emerald-300 mt-1">
+                <div className="text-[10px] font-bold text-emerald-600 mt-1">
                   +{revealProgress.gainedPercent}% Hero Reveal Progress!
                 </div>
               )}
@@ -348,7 +347,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
             isCompactMobile ? 'grid-cols-4 gap-1.5 mb-2.5' : 'grid-cols-2 gap-2.5 mb-4'
           }`}
         >
-          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+          <div className={`rounded-xl sm:rounded-2xl clay-surface ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
             <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Territory
             </div>
@@ -357,7 +356,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
             </div>
           </div>
 
-          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+          <div className={`rounded-xl sm:rounded-2xl clay-surface ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
             <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               {summary.isNewBest ? 'New Best!' : 'Best'}
             </div>
@@ -369,7 +368,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
             </div>
           </div>
 
-          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+          <div className={`rounded-xl sm:rounded-2xl clay-surface ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
             <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Time
             </div>
@@ -378,7 +377,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
             </div>
           </div>
 
-          <div className={`rounded-xl sm:rounded-2xl bg-white border-2 border-slate-200 ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
+          <div className={`rounded-xl sm:rounded-2xl clay-surface ${isCompactMobile ? 'p-1.5' : 'p-2.5'}`}>
             <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Kills
             </div>
@@ -408,7 +407,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
                 type="button"
                 disabled={adBusy}
                 onClick={handleExtraLife}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-300 hover:bg-amber-200 border-2 border-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-[0_3px_0_#D97706] active:translate-y-[2px] active:shadow-none transition cursor-pointer disabled:opacity-60"
+                className="clay-btn-amber flex-1 py-2.5 px-4 rounded-xl font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Film className="w-3.5 h-3.5" />
                 {adBusy ? 'Loading Ad...' : 'Extra Life (Ad)'}

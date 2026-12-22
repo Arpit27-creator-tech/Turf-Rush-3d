@@ -26,7 +26,7 @@ export const CountryTransitionCard: React.FC<CountryTransitionCardProps> = ({ le
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-xs pointer-events-none">
       <div className="arcade-card rounded-3xl px-6 py-5 flex items-center gap-4 shadow-2xl max-w-sm w-full animate-kill-pop">
         {svgData && (
-          <div className="w-20 h-16 rounded-2xl bg-gradient-to-b from-sky-50 to-sky-100 border-2 border-slate-200 flex items-center justify-center p-2 shrink-0">
+          <div className="w-20 h-16 rounded-2xl clay-surface flex items-center justify-center p-2 shrink-0">
             <svg viewBox={svgData.viewBox} className="w-full h-full overflow-visible" aria-hidden="true">
               <path
                 d={svgData.d}

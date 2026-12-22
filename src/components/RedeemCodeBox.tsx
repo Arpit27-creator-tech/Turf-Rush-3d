@@ -28,10 +28,10 @@ export const RedeemCodeBox: React.FC<RedeemCodeBoxProps> = ({ onGrantReward }) =
   };
 
   return (
-    <div className="rounded-2xl bg-slate-900/95 border border-white/15 p-3.5 text-white shadow-inner">
+    <div className="clay-surface rounded-2xl p-3.5 text-slate-900">
       <div className="flex items-center gap-2 mb-2">
-        <Gift className="w-4 h-4 text-amber-400 shrink-0" />
-        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
+        <Gift className="w-4 h-4 text-amber-500 shrink-0" />
+        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
           Redeem Code
         </span>
       </div>
@@ -47,11 +47,11 @@ export const RedeemCodeBox: React.FC<RedeemCodeBoxProps> = ({ onGrantReward }) =
           }}
           placeholder="ENTER CODE"
           aria-label="Redeem code"
-          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-white placeholder-slate-500 font-mono text-xs font-bold uppercase tracking-widest focus:outline-none focus:border-sky-400"
+          className="flex-1 min-w-0 px-3 py-2 rounded-xl clay-input text-slate-900 placeholder-slate-400 font-mono text-xs font-bold uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-sky-500/30"
         />
         <button
           type="submit"
-          className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:brightness-110 active:translate-y-[1px] text-white font-extrabold text-xs uppercase tracking-wide shadow-[0_2px_0_#047857] transition cursor-pointer shrink-0"
+          className="arcade-btn-primary px-4 py-2 rounded-xl font-extrabold text-xs uppercase tracking-wide cursor-pointer shrink-0"
         >
           Claim
         </button>
@@ -60,7 +60,7 @@ export const RedeemCodeBox: React.FC<RedeemCodeBoxProps> = ({ onGrantReward }) =
       {feedback && (
         <div
           className={`mt-2 flex items-center gap-1.5 text-[11px] font-bold ${
-            feedback.ok ? 'text-emerald-400' : 'text-rose-400'
+            feedback.ok ? 'text-emerald-600' : 'text-rose-600'
           }`}
         >
           {feedback.ok ? (

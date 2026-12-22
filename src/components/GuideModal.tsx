@@ -23,14 +23,14 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
               onClose();
             }}
             aria-label="Close guide"
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition"
+            className="arcade-btn-white w-9 h-9 rounded-full flex items-center justify-center text-slate-600 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex flex-col gap-3 text-left">
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 p-3 flex items-start gap-3">
+          <div className="clay-surface rounded-2xl p-3 flex items-start gap-3">
             <Compass className="w-5 h-5 text-sky-500 shrink-0 mt-0.5" />
             <div>
               <div className="text-sm font-extrabold text-slate-900">360° Smooth Steering</div>
@@ -40,7 +40,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 p-3 flex items-start gap-3">
+          <div className="clay-surface rounded-2xl p-3 flex items-start gap-3">
             <Trophy className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
             <div>
               <div className="text-sm font-extrabold text-slate-900">Capture Territory</div>
@@ -50,7 +50,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 p-3 flex items-start gap-3">
+          <div className="clay-surface rounded-2xl p-3 flex items-start gap-3">
             <Scissors className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
             <div>
               <div className="text-sm font-extrabold text-slate-900">Cut Enemy Trails</div>
@@ -60,7 +60,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 p-3 flex items-start gap-3">
+          <div className="clay-surface rounded-2xl p-3 flex items-start gap-3">
             <ShieldAlert className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
             <div>
               <div className="text-sm font-extrabold text-slate-900">Wall Sliding & Head-On</div>

@@ -252,7 +252,7 @@ export const CharacterSilhouettePreview: React.FC<CharacterSilhouettePreviewProp
 
   return (
     <div
-      className={`relative ${sizeClass} rounded-xl overflow-hidden shrink-0 border border-white/15 bg-slate-950/90 flex items-center justify-center`}
+      className={`relative ${sizeClass} rounded-xl overflow-hidden shrink-0 clay-input flex items-center justify-center`}
       title={owned ? `${character.name} (Owned)` : `${character.name}: ${effectivePct}% Revealed`}
     >
       <svg viewBox="0 0 64 64" className="w-full h-full p-1">
@@ -262,8 +262,8 @@ export const CharacterSilhouettePreview: React.FC<CharacterSilhouettePreviewProp
           </clipPath>
         </defs>
 
-        {/* Unrevealed dark silhouette layer */}
-        {effectivePct < 100 && renderShape('#11141a', false)}
+        {/* Unrevealed soft-slate silhouette layer */}
+        {effectivePct < 100 && renderShape('#94a3b8', false)}
 
         {/* Revealed true-color layer clipped proportionally to effectivePct */}
         {effectivePct > 0 && <g clipPath={`url(#${clipId})`}>{renderShape(character.trueColor, true)}</g>}

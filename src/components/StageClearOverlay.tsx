@@ -52,7 +52,7 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
 
         {/* Next Unlock Character Reveal +10% Banner */}
         {revealProgress && (
-          <div className="rounded-2xl bg-slate-900 text-white p-3.5 mb-4 flex items-center gap-3 text-left shadow-md">
+          <div className="rounded-2xl clay-surface text-slate-900 p-3.5 mb-4 flex items-center gap-3 text-left">
             <CharacterSilhouettePreview
               character={revealProgress.character}
               revealPercent={revealProgress.nextPercent}
@@ -62,12 +62,12 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-xs font-extrabold truncate flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="text-xs font-extrabold truncate flex items-center gap-1 text-slate-900">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   {revealProgress.character.name}
                 </span>
                 {revealProgress.newlyUnlocked ? (
-                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-300 text-amber-950">
                     UNLOCKED!
                   </span>
                 ) : (
@@ -78,12 +78,12 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
                   )
                 )}
               </div>
-              <div className="text-[11px] font-bold text-sky-300 font-tabular mt-0.5">
+              <div className="text-[11px] font-bold text-sky-700 font-tabular mt-0.5">
                 {revealProgress.newlyUnlocked
                   ? '100% True Color Unlocked — Added to Owned!'
                   : `${revealProgress.prevPercent}% → ${revealProgress.nextPercent}% Revealed`}
               </div>
-              <div className="h-1.5 w-full rounded-full bg-white/15 mt-1.5 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-slate-200/90 mt-1.5 overflow-hidden shadow-[inset_1px_1px_3px_rgba(15,23,42,0.12)]">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
@@ -97,7 +97,7 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
         )}
 
         <div className="grid grid-cols-2 gap-3 mb-4">
-          <div className="rounded-2xl bg-slate-100 border border-slate-200 p-3">
+          <div className="clay-surface rounded-2xl p-3">
             <div className="flex items-center justify-center gap-1 text-[11px] font-extrabold uppercase text-slate-400 mb-1">
               <Crown className="w-3.5 h-3.5 text-amber-500" />
               Territory
@@ -107,7 +107,7 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-100 border border-slate-200 p-3">
+          <div className="clay-surface rounded-2xl p-3">
             <div className="flex items-center justify-center gap-1 text-[11px] font-extrabold uppercase text-slate-400 mb-1">
               <Coins className="w-3.5 h-3.5 text-amber-500" />
               Reward
@@ -124,7 +124,7 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
           <button
             type="button"
             onClick={onNextLevel}
-            className="w-full py-3.5 px-4 rounded-2xl font-display font-bold text-lg text-white bg-gradient-to-r from-emerald-500 to-sky-500 hover:brightness-105 active:scale-[0.98] transition flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(16,185,129,0.3)] border-b-4 border-emerald-700 cursor-pointer"
+            className="arcade-btn-primary w-full py-3.5 px-4 rounded-2xl font-display font-bold text-lg flex items-center justify-center gap-2 cursor-pointer"
           >
             Next Level (Lv.{level.levelNumber + 1})
             <ArrowRight className="w-5 h-5" />
@@ -133,7 +133,7 @@ export const StageClearOverlay: React.FC<StageClearOverlayProps> = ({
           <button
             type="button"
             onClick={onContinueEndless}
-            className="w-full py-3 px-4 rounded-2xl font-display font-bold text-base text-slate-800 bg-amber-300 hover:bg-amber-200 active:scale-[0.98] transition flex items-center justify-center gap-2 border-b-4 border-amber-500 cursor-pointer"
+            className="clay-btn-amber w-full py-3 px-4 rounded-2xl font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer"
           >
             <InfinityIcon className="w-5 h-5" />
             Continue in Endless Mode

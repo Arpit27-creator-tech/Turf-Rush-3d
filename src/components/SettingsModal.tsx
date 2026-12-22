@@ -51,7 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClose();
             }}
             aria-label="Close settings"
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition"
+            className="arcade-btn-white w-9 h-9 rounded-full flex items-center justify-center text-slate-600 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -59,7 +59,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="flex flex-col gap-3.5">
           {/* Master Mute */}
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 px-4 py-3 flex items-center justify-between">
+          <div className="clay-surface rounded-2xl px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               {muted ? (
                 <VolumeX className="w-5 h-5 text-rose-500" />
@@ -85,7 +85,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Sound Effects Toggle */}
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 px-4 py-3 flex items-center justify-between">
+          <div className="clay-surface rounded-2xl px-4 py-3 flex items-center justify-between">
             <div>
               <div className="text-sm font-extrabold text-slate-800">Sound Effects</div>
               <div className="text-[11px] font-semibold text-slate-500">
@@ -109,7 +109,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Graphics / Particle Quality */}
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 px-4 py-3 flex items-center justify-between">
+          <div className="clay-surface rounded-2xl px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-amber-500" />
               <div>
@@ -130,7 +130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase transition cursor-pointer ${
                     settings.graphicsQuality === q
-                      ? 'bg-slate-900 text-white'
+                      ? 'clay-btn-sky'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -141,7 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Steering Sensitivity Slider */}
-          <div className="rounded-2xl bg-slate-100/90 border border-slate-200 px-4 py-3">
+          <div className="clay-surface rounded-2xl px-4 py-3">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Gauge className="w-4 h-4 text-emerald-600" />
@@ -181,7 +181,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   soundEngine.playUiClick();
                   setConfirmingReset(true);
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border-2 border-rose-300 text-rose-700 shadow-[0_3px_0_#FDA4AF] active:translate-y-[2px] active:shadow-none font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+                className="clay-btn-rose-soft w-full min-h-[44px] px-4 py-2.5 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 Reset Game
@@ -201,7 +201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       soundEngine.playUiClick();
                       setConfirmingReset(false);
                     }}
-                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-700 shadow-[0_3px_0_#CBD5E1] active:translate-y-[2px] active:shadow-none font-extrabold text-xs uppercase tracking-wide cursor-pointer transition"
+                    className="arcade-btn-white flex-1 min-h-[44px] px-3 py-2 rounded-xl text-slate-700 font-extrabold text-xs uppercase tracking-wide cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -211,7 +211,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setConfirmingReset(false);
                       onResetGame();
                     }}
-                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 border-2 border-rose-700 text-white shadow-[0_3px_0_#BE123C] active:translate-y-[2px] active:shadow-none font-extrabold text-xs uppercase tracking-wide cursor-pointer transition"
+                    className="clay-btn-rose flex-1 min-h-[44px] px-3 py-2 rounded-xl font-extrabold text-xs uppercase tracking-wide cursor-pointer"
                   >
                     Confirm Wipe
                   </button>
