@@ -48,8 +48,11 @@ import {
   type YetiRig,
 } from './yetiModel';
 import {
-  createTerritoryShaderMaterial,
+  createTerritoryMaterial,
+  createTerritoryShadowMaterial,
+  createTerritorySkirtMaterial,
   MAX_TERRITORY_OWNERS,
+  type TerritoryUniforms,
 } from './territoryShader';
 
 const MINI_FOLLOWER_SCALE = 0.38;
@@ -207,6 +210,9 @@ interface PlayerVisual {
   visualAngle: number;
   visualRoll: number;
   visualLean: number;
+  visualY: number;
+  captureSquashTimer: number;
+  dashStretch: number;
   hasVisualPose: boolean;
 }
 
@@ -669,8 +675,13 @@ export class PaperRenderer {
   private readonly ownerData: Uint8Array;
   private readonly ownerDataTexture: THREE.DataTexture;
   private readonly ownerColors: THREE.Color[];
-  private readonly territoryMat: THREE.ShaderMaterial;
+  private readonly territoryMat: THREE.MeshStandardMaterial;
+  private readonly territorySkirtMat: THREE.MeshStandardMaterial;
+  private readonly territoryShadowMat: THREE.MeshBasicMaterial;
+  private readonly territoryUniforms: TerritoryUniforms;
   private territoryMesh!: THREE.Mesh;
+  private readonly territorySkirtMeshes: THREE.Mesh[] = [];
+  private territoryShadowMesh!: THREE.Mesh;
   private currentCountryTerritoryGeo: THREE.BufferGeometry | null = null;
   private readonly trailGradientTex: THREE.CanvasTexture;
   private readonly trailCoreTex: THREE.CanvasTexture;
@@ -691,8 +702,9 @@ export class PaperRenderer {
   private conquestSweepTimer = 0;
   private captureRippleTimer = 0;
   private cameraShakeTimer = 0;
-  private cameraShakeDuration = 0.2;
+  private cameraShakeDuration = 0.09;
   private cameraShakeAmp = 0;
+  private dynamicCamZoom = 1;
 
   // Player visuals + shared character mesh & topper geometries/materials
   private readonly playerVisuals = new Map<number, PlayerVisual>();
@@ -818,29 +830,31 @@ export class PaperRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
 
-    // Warm Key (sunlit DirectionalLight) + Cool Sky/Ground Fill (HemisphereLight)
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
+    // Cinematic Warm Sun + Cool Sky Fill + Subtle Warm Ambient Bounce
+    this.ambientLight = new THREE.AmbientLight(0xfef08a, 0.25);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e4d3b, 0.62);
+    this.hemiLight = new THREE.HemisphereLight(0xb9e2fe, 0x14532d, 1.2);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xfff3db, 1.42);
-    this.dirLight.position.set(26, 52, 22);
+    this.dirLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
+    this.dirLight.position.set(30, 50, 15);
     this.dirLight.castShadow = true;
     this.dirLight.shadow.mapSize.set(1024, 1024);
-    const d = 32;
+    const d = 35;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
     this.dirLight.shadow.camera.near = 10;
-    this.dirLight.shadow.camera.far = 145;
-    this.dirLight.shadow.bias = -0.0004;
+    this.dirLight.shadow.camera.far = 120;
+    this.dirLight.shadow.bias = -0.0015;
+    this.dirLight.shadow.normalBias = 0.02;
+    this.dirLight.shadow.radius = 2.0;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
     this.scene.add(this.biomeAtmosphere.group);
@@ -940,12 +954,27 @@ export class PaperRenderer {
       { length: MAX_TERRITORY_OWNERS },
       () => new THREE.Color(0x000000)
     );
-    this.territoryMat = createTerritoryShaderMaterial(
+    const builtTerritory = createTerritoryMaterial(
       this.ownerDataTexture,
       this.ownerColors,
       GRID_RES
     );
-    this.disposableMaterials.push(this.territoryMat);
+    this.territoryMat = builtTerritory.material;
+    this.territoryUniforms = builtTerritory.uniforms;
+    this.territorySkirtMat = createTerritorySkirtMaterial(
+      this.ownerDataTexture,
+      this.ownerColors,
+      GRID_RES
+    );
+    this.territoryShadowMat = createTerritoryShadowMaterial(
+      this.ownerDataTexture,
+      GRID_RES
+    );
+    this.disposableMaterials.push(
+      this.territoryMat,
+      this.territorySkirtMat,
+      this.territoryShadowMat
+    );
 
     this.trailGradientTex = createRibbonGlowTexture();
     this.trailCoreTex = createRibbonCoreFlowTexture();
@@ -962,12 +991,31 @@ export class PaperRenderer {
       this.trailGoldTex
     );
 
-    // Single GPU shader territory overlay clipped directly to the active country polygon
+    // Multi-slice extruded 3D territory slab (shadow base + 5 vertical skirt slices + top cap at y = 0.20)
     const initialTerritoryGeo =
       this.currentCountryTerritoryGeo ?? new THREE.PlaneGeometry(2, 2);
+
+    this.territoryShadowMesh = new THREE.Mesh(initialTerritoryGeo, this.territoryShadowMat);
+    this.territoryShadowMesh.position.set(-0.32, 0.012, -0.16);
+    this.territoryShadowMesh.renderOrder = 0;
+    this.territoryGroup.add(this.territoryShadowMesh);
+
+    const skirtHeights = [0.035, 0.076, 0.117, 0.158, 0.199];
+    for (const sy of skirtHeights) {
+      const skirtMesh = new THREE.Mesh(initialTerritoryGeo, this.territorySkirtMat);
+      skirtMesh.position.y = sy;
+      skirtMesh.castShadow = false;
+      skirtMesh.receiveShadow = false;
+      skirtMesh.renderOrder = 1;
+      this.territoryGroup.add(skirtMesh);
+      this.territorySkirtMeshes.push(skirtMesh);
+    }
+
     this.territoryMesh = new THREE.Mesh(initialTerritoryGeo, this.territoryMat);
-    this.territoryMesh.position.y = 0.02;
-    this.territoryMesh.renderOrder = 1;
+    this.territoryMesh.position.y = 0.24;
+    this.territoryMesh.castShadow = false;
+    this.territoryMesh.receiveShadow = true;
+    this.territoryMesh.renderOrder = 2;
     this.territoryGroup.add(this.territoryMesh);
     this.scene.add(this.territoryGroup);
     this.scene.add(this.loopGhostGuide.group);
@@ -984,7 +1032,7 @@ export class PaperRenderer {
     this.contactShadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.54,
       depthWrite: false,
     });
 
@@ -1411,6 +1459,12 @@ export class PaperRenderer {
     if (this.territoryMesh) {
       this.territoryMesh.geometry = built.territoryGeo;
     }
+    if (this.territoryShadowMesh) {
+      this.territoryShadowMesh.geometry = built.territoryGeo;
+    }
+    for (const skirtMesh of this.territorySkirtMeshes) {
+      skirtMesh.geometry = built.territoryGeo;
+    }
     this.cyberDecoGroup.visible = level.biomeId === 'cyber';
     this.scene.add(this.arenaGroup);
   }
@@ -1485,8 +1539,8 @@ export class PaperRenderer {
     this.captureRippleTimer = 0;
     this.captureBounceTimer = 0;
     this.conquestSweepTimer = 0;
-    this.territoryMat.uniforms.uSweepProgress.value = 0.0;
-    this.territoryMat.uniforms.uSweepOwnerId.value = 0;
+    this.territoryUniforms.uSweepProgress.value = 0.0;
+    this.territoryUniforms.uSweepOwnerId.value = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       this.particles[i].active = false;
       this.particleMesh.setMatrixAt(i, this.zeroMatrix);
@@ -1495,8 +1549,8 @@ export class PaperRenderer {
 
     const tex = this.getBiomeTexture(level.biomeId);
     const tileRepeat = Math.max(
-      7,
-      Math.round((level.arenaPolygon.gridHalfExtent / 220) * 28)
+      9,
+      Math.round((level.arenaPolygon.gridHalfExtent / 220) * 34)
     );
     tex.repeat.set(tileRepeat, tileRepeat);
 
@@ -1512,11 +1566,11 @@ export class PaperRenderer {
       this.floorMat.roughness = 0.56;
       this.floorMat.metalness = 0.08;
 
-      this.hemiLight.color.setHex(0xdbeafe);
+      this.hemiLight.color.setHex(0xb9e2fe);
       this.hemiLight.groundColor.setHex(0x0c4a6e);
-      this.hemiLight.intensity = 0.68;
-      this.ambientLight.intensity = 0.22;
-      this.dirLight.intensity = 1.42;
+      this.hemiLight.intensity = 1.2;
+      this.ambientLight.intensity = 0.25;
+      this.dirLight.intensity = 2.35;
       this.borderGlowMat.opacity = 0.56;
 
       this.snowMat.color.setHex(0xf0f9ff);
@@ -1531,11 +1585,11 @@ export class PaperRenderer {
       this.floorMat.metalness = 0.04;
 
       // Warm golden-hour key paired with cool sky / terracotta bounce fill
-      this.hemiLight.color.setHex(0xe0f2fe);
+      this.hemiLight.color.setHex(0xb9e2fe);
       this.hemiLight.groundColor.setHex(0x7c2d12);
-      this.hemiLight.intensity = 0.62;
-      this.ambientLight.intensity = 0.22;
-      this.dirLight.intensity = 1.44;
+      this.hemiLight.intensity = 1.15;
+      this.ambientLight.intensity = 0.25;
+      this.dirLight.intensity = 2.4;
       this.borderGlowMat.opacity = 0.52;
 
       this.snowMat.color.setHex(0xfde68a);
@@ -1546,26 +1600,27 @@ export class PaperRenderer {
       this.floorMat.roughness = 0.68;
       this.floorMat.metalness = 0.22;
 
-      this.hemiLight.color.setHex(0xbae6fd);
+      this.hemiLight.color.setHex(0xb9e2fe);
       this.hemiLight.groundColor.setHex(0x091224);
-      this.hemiLight.intensity = 0.6;
+      this.hemiLight.intensity = 1.05;
       this.ambientLight.intensity = 0.26;
-      this.dirLight.intensity = 1.4;
+      this.dirLight.intensity = 2.2;
       this.borderGlowMat.opacity = 0.68;
 
       this.snowMat.color.setHex(0x22d3ee);
       this.snowMat.opacity = 0.62;
     } else {
-      this.floorMat.bumpMap = null;
-      this.floorMat.roughnessMap = null;
-      this.floorMat.roughness = 0.88;
-      this.floorMat.metalness = 0.03;
+      this.floorMat.bumpMap = tex;
+      this.floorMat.bumpScale = 0.32;
+      this.floorMat.roughnessMap = tex;
+      this.floorMat.roughness = 0.94;
+      this.floorMat.metalness = 0.02;
 
-      this.hemiLight.color.setHex(0xdbeafe);
-      this.hemiLight.groundColor.setHex(t.isDark ? 0x0f172a : 0x1e4d3b);
-      this.hemiLight.intensity = t.isDark ? 0.54 : 0.62;
-      this.ambientLight.intensity = 0.22;
-      this.dirLight.intensity = t.isDark ? 1.34 : 1.4;
+      this.hemiLight.color.setHex(0xb9e2fe);
+      this.hemiLight.groundColor.setHex(t.isDark ? 0x0f172a : 0x14532d);
+      this.hemiLight.intensity = t.isDark ? 1.0 : 1.2;
+      this.ambientLight.intensity = 0.25;
+      this.dirLight.intensity = t.isDark ? 2.15 : 2.4;
       this.borderGlowMat.opacity = 0.34;
     }
     this.floorMat.needsUpdate = true;
@@ -1641,9 +1696,9 @@ export class PaperRenderer {
           this.spawnBurst(ev.x, 1.0, ev.z, this.activeParticleAccent, biomeCount, 13.0, true);
         }
         if (ev.killerId === playerId) {
-          this.triggerCameraShake(0.46, 0.22);
+          this.triggerCameraShake(0.34, 0.09);
         } else if (ev.victimId === playerId) {
-          this.triggerCameraShake(0.55, 0.25);
+          this.triggerCameraShake(0.42, 0.095);
         }
       } else if (ev.type === 'capture') {
         const sparkCount = Math.round(
@@ -1676,6 +1731,7 @@ export class PaperRenderer {
         const captureVis = this.playerVisuals.get(ev.entityId);
         if (captureVis) {
           captureVis.cheekSurgeTimer = 0.85;
+          captureVis.captureSquashTimer = 0.24;
           this.hardResetTrail(captureVis);
         }
 
@@ -1684,14 +1740,17 @@ export class PaperRenderer {
             markLoopGuideSeen();
             this.loopGhostGuide.triggerFadeOut();
           }
+          if (ev.percentGained >= 3) {
+            this.triggerCameraShake(0.14, 0.065);
+          }
           this.captureBounceTimer = 0.26;
           this.captureRippleTimer = 0.25;
           const span = Math.max(1, this.currentGridHalfExtent * 2);
           const u = Math.max(0, Math.min(1, (ev.x + this.currentGridHalfExtent) / span));
           const v = Math.max(0, Math.min(1, (ev.z + this.currentGridHalfExtent) / span));
-          (this.territoryMat.uniforms.uRippleCenter.value as THREE.Vector2).set(u, v);
-          this.territoryMat.uniforms.uRippleOwnerId.value = ev.entityId;
-          this.territoryMat.uniforms.uRippleProgress.value = 0.01;
+          this.territoryUniforms.uRippleCenter.value.set(u, v);
+          this.territoryUniforms.uRippleOwnerId.value = ev.entityId;
+          this.territoryUniforms.uRippleProgress.value = 0.01;
 
           if (ev.percentGained >= 1.5) {
             this.triggerCameraShake(Math.min(0.42, 0.18 + ev.percentGained * 0.035), 0.18);
@@ -1758,9 +1817,9 @@ export class PaperRenderer {
         const span = Math.max(1, this.currentGridHalfExtent * 2);
         const u = Math.max(0, Math.min(1, (ev.sweepOriginX + this.currentGridHalfExtent) / span));
         const v = Math.max(0, Math.min(1, (ev.sweepOriginZ + this.currentGridHalfExtent) / span));
-        (this.territoryMat.uniforms.uSweepCenter.value as THREE.Vector2).set(u, v);
-        this.territoryMat.uniforms.uSweepOwnerId.value = ev.playerId;
-        this.territoryMat.uniforms.uSweepProgress.value = 0.001;
+        this.territoryUniforms.uSweepCenter.value.set(u, v);
+        this.territoryUniforms.uSweepOwnerId.value = ev.playerId;
+        this.territoryUniforms.uSweepProgress.value = 0.001;
         this.conquestSweepTimer = 0.5;
       }
     }
@@ -2007,10 +2066,10 @@ export class PaperRenderer {
 
     if (this.captureRippleTimer > 0) {
       this.captureRippleTimer = Math.max(0, this.captureRippleTimer - dt);
-      this.territoryMat.uniforms.uRippleProgress.value =
+      this.territoryUniforms.uRippleProgress.value =
         1.0 - this.captureRippleTimer / 0.25;
     } else {
-      this.territoryMat.uniforms.uRippleProgress.value = 1.0;
+      this.territoryUniforms.uRippleProgress.value = 1.0;
     }
 
     if (this.captureBounceTimer > 0) {
@@ -2023,14 +2082,14 @@ export class PaperRenderer {
     }
 
     if (engine.phase !== 'level_clear') {
-      if (this.conquestSweepTimer > 0 || this.territoryMat.uniforms.uSweepProgress.value > 0) {
+      if (this.conquestSweepTimer > 0 || this.territoryUniforms.uSweepProgress.value > 0) {
         this.conquestSweepTimer = 0;
-        this.territoryMat.uniforms.uSweepProgress.value = 0.0;
-        this.territoryMat.uniforms.uSweepOwnerId.value = 0;
+        this.territoryUniforms.uSweepProgress.value = 0.0;
+        this.territoryUniforms.uSweepOwnerId.value = 0;
       }
     } else if (this.conquestSweepTimer > 0) {
       this.conquestSweepTimer = Math.max(0, this.conquestSweepTimer - dt);
-      this.territoryMat.uniforms.uSweepProgress.value =
+      this.territoryUniforms.uSweepProgress.value =
         1.0 - this.conquestSweepTimer / 0.5;
     }
 
@@ -2233,6 +2292,15 @@ export class PaperRenderer {
 
       if (stunned && !frozen) {
         vis.bodyMat.emissiveIntensity = 0.24 + 0.18 * Math.sin(this.elapsed * 32 + p.id);
+      } else if (!p.isBot && engine.getComboCount() >= 3 && !frozen && !sandSlowed) {
+        vis.bodyMat.emissive.setHex(0xfacc15);
+        vis.bodyMat.emissiveIntensity = 0.22 + 0.14 * Math.sin(this.elapsed * 9);
+        if (this.quality === 'high' && Math.random() < dt * 9) {
+          this.spawnBurst(vis.visualX, 0.9, vis.visualZ, '#facc15', 1, 4.2, true);
+        }
+      } else if (!frozen && !sandSlowed && !stunned) {
+        vis.bodyMat.emissive.setHex(0x000000);
+        vis.bodyMat.emissiveIntensity = 0;
       }
 
       if (vis.lastMeshKind !== p.meshKind) {
@@ -2312,11 +2380,15 @@ export class PaperRenderer {
         } else if (p.trailStyle === 'checker') {
           vis.ribbonMat.color.set(p.skin.trail).lerp(this.tmpColor.setHex(0xffffff), 0.4);
           vis.ribbonCoreMat.color.setHex(0xffffff);
+        } else if (!p.isBot) {
+          vis.ribbonMat.color.setHex(0xf97316);
+          vis.ribbonCoreMat.color.setHex(0xfef08a);
+          vis.ribbonCoreMat.blending = THREE.AdditiveBlending;
         } else {
           vis.ribbonMat.color.set(p.skin.trail);
           vis.ribbonCoreMat.color
             .set(p.skin.trail)
-            .lerp(this.tmpColor.setHex(0xffffff), p.isBot ? 0.42 : 0.72);
+            .lerp(this.tmpColor.setHex(0xffffff), 0.42);
         }
         if (p.speedTimer > 0 || p.dashTimer > 0 || p.veilTimer > 0 || p.sandstormTimer > 0) {
           vis.ribbonMat.opacity = 1.0;
@@ -2349,6 +2421,10 @@ export class PaperRenderer {
         vis.speedAura.rotation.z += p.dashTimer > 0 ? 0.28 : 0.16;
       } else {
         vis.speedAura.visible = false;
+      }
+
+      if (!p.isBot && p.trailPoints.length > 1 && this.quality === 'high' && Math.random() < dt * 11) {
+        this.spawnBurst(vis.visualX, 0.45, vis.visualZ, '#fde047', 1, 3.2, true);
       }
 
       if (p.magnetTimer > 0) {
@@ -2439,21 +2515,39 @@ export class PaperRenderer {
           (isBoosting ? 0.14 : 0.075);
       const bobOffset = p.revealPercent < 100 ? rawBounce * 0.3 : rawBounce;
 
+      if (vis.captureSquashTimer > 0) {
+        vis.captureSquashTimer = Math.max(0, vis.captureSquashTimer - dt);
+      }
+      const captureT = vis.captureSquashTimer > 0 ? 1 - vis.captureSquashTimer / 0.24 : 0;
+      const capturePulse = vis.captureSquashTimer > 0 ? Math.sin(captureT * Math.PI) : 0;
+
+      const targetDashStretch = !stunned && p.dashTimer > 0 ? 1 : 0;
+      vis.dashStretch = !vis.hasVisualPose
+        ? targetDashStretch
+        : THREE.MathUtils.damp(vis.dashStretch, targetDashStretch, 14, dt);
+
+      const stretchZ = 1 + vis.dashStretch * 0.22 - capturePulse * 0.12 - bobOffset * 0.14;
+      const stretchX = 1 - vis.dashStretch * 0.1 - capturePulse * 0.12 - bobOffset * 0.14;
+      const stretchY = 1 - vis.dashStretch * 0.1 + capturePulse * 0.28 + bobOffset * 0.24;
+
+      const onTerritory =
+        engine.ownerGrid[engine.worldToGrid(vx) + engine.worldToGrid(vz) * GRID_RES] > 0;
+      const targetBaseY = onTerritory ? 1.32 : 1.12;
+      vis.visualY = !vis.hasVisualPose
+        ? targetBaseY
+        : THREE.MathUtils.damp(vis.visualY, targetBaseY, 16, dt);
+
       vis.group.visible = true;
-      vis.group.position.set(vx, 1.12, vz);
+      vis.group.position.set(vx, vis.visualY, vz);
       vis.group.rotation.y = -Math.PI / 2 - vis.visualAngle;
       vis.tiltGroup.rotation.z = vis.visualRoll;
       vis.tiltGroup.rotation.x = -vis.visualLean;
       vis.tiltGroup.position.set(
         stunned ? Math.sin(this.elapsed * 58 + p.id) * 0.055 : 0,
-        bobOffset,
+        bobOffset + capturePulse * 0.18,
         0
       );
-      vis.tiltGroup.scale.set(
-        1 - bobOffset * 0.14,
-        1 + bobOffset * 0.24,
-        1 - bobOffset * 0.14
-      );
+      vis.tiltGroup.scale.set(stretchX, stretchY, stretchZ);
 
       // Height-based 0%–100% Silhouette-to-True-Color local clipping plane reveal.
       // Rounded body, pointed angled ears, and lightning-bolt tail always preserve their silhouette.
@@ -2520,8 +2614,8 @@ export class PaperRenderer {
           vis.silhouetteMat.clippingPlanes = [];
         }
       } else {
-        const minY = 1.12 - 1.06;
-        const maxY = 1.12 + (isCamel ? 1.54 : 1.48);
+        const minY = vis.visualY - 1.06;
+        const maxY = vis.visualY + (isCamel ? 1.54 : 1.48);
         const thresholdWorldY = computeRevealClipY(minY, maxY, pct);
         vis.trueClipPlane.constant = thresholdWorldY;
         vis.silClipPlane.constant = -thresholdWorldY;
@@ -2827,14 +2921,14 @@ export class PaperRenderer {
       color: p.skin.base,
       roughness:
         p.meshKind === 'volt'
-          ? Math.min(p.skin.roughness, 0.25)
-          : Math.min(p.skin.roughness, 0.35),
-      metalness: p.meshKind === 'volt' ? 0.06 : Math.max(0.05, p.skin.metalness),
+          ? Math.min(p.skin.roughness, 0.22)
+          : Math.min(p.skin.roughness, 0.28),
+      metalness: p.meshKind === 'volt' ? 0.08 : Math.max(0.08, p.skin.metalness),
       clipShadows: true,
     });
     const geom = this.getMeshGeometry(p.meshKind);
     const bodyMesh = new THREE.Mesh(geom, bodyMat);
-    bodyMesh.castShadow = !p.isBot;
+    bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     tiltGroup.add(bodyMesh);
 
@@ -2845,7 +2939,7 @@ export class PaperRenderer {
       clipShadows: true,
     });
     const silhouetteMesh = new THREE.Mesh(geom, silhouetteMat);
-    silhouetteMesh.castShadow = !p.isBot;
+    silhouetteMesh.castShadow = true;
     silhouetteMesh.receiveShadow = true;
     silhouetteMesh.visible = false;
     tiltGroup.add(silhouetteMesh);
@@ -3125,8 +3219,9 @@ export class PaperRenderer {
 
     const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
     ribbonMesh.name = 'captureRibbonMesh';
+    ribbonMesh.position.y = 0.21;
     ribbonMesh.frustumCulled = false;
-    ribbonMesh.renderOrder = 2;
+    ribbonMesh.renderOrder = 3;
 
     // Bright glowing top-rim cap tracing the upright ribbon crest
     const ribbonCorePos = new Float32Array(maxVerts * 3);
@@ -3149,8 +3244,9 @@ export class PaperRenderer {
 
     const ribbonCoreMesh = new THREE.Mesh(ribbonCoreGeo, ribbonCoreMat);
     ribbonCoreMesh.name = 'captureRibbonCoreMesh';
+    ribbonCoreMesh.position.y = 0.21;
     ribbonCoreMesh.frustumCulled = false;
-    ribbonCoreMesh.renderOrder = 3;
+    ribbonCoreMesh.renderOrder = 4;
 
     // Luminous golden-white energy wake/streak trailing from Volt Spark's lightning tail
     const streakIndices = new Uint16Array((TAIL_STREAK_PTS - 1) * 6);
@@ -3298,6 +3394,9 @@ export class PaperRenderer {
       visualAngle: p.angle,
       visualRoll: p.roll,
       visualLean: 0.085,
+      visualY: 1.32,
+      captureSquashTimer: 0,
+      dashStretch: 0,
       hasVisualPose: false,
     };
   }
@@ -3504,6 +3603,30 @@ export class PaperRenderer {
     _smoothTrailZ[smoothCount] = lastPt.z;
     smoothCount++;
 
+    // Compact/deduplicate overlapping smooth samples in-place so adjacent quads share clean endpoints
+    let cleanCount = 0;
+    for (let i = 0; i < smoothCount; i++) {
+      const sx = _smoothTrailX[i];
+      const sz = _smoothTrailZ[i];
+      if (!Number.isFinite(sx) || !Number.isFinite(sz)) continue;
+      if (cleanCount === 0) {
+        _smoothTrailX[cleanCount] = sx;
+        _smoothTrailZ[cleanCount] = sz;
+        cleanCount++;
+      } else {
+        const dx = sx - _smoothTrailX[cleanCount - 1];
+        const dz = sz - _smoothTrailZ[cleanCount - 1];
+        const dSq = dx * dx + dz * dz;
+        const minStepSq = i === smoothCount - 1 ? 1e-4 : 0.025;
+        if (dSq >= minStepSq) {
+          _smoothTrailX[cleanCount] = sx;
+          _smoothTrailZ[cleanCount] = sz;
+          cleanCount++;
+        }
+      }
+    }
+    smoothCount = cleanCount;
+
     vis.lastRecordedX = lastPt.x;
     vis.lastRecordedZ = lastPt.z;
     vis.ribbonMesh.visible = true;
@@ -3529,21 +3652,11 @@ export class PaperRenderer {
       const az = _smoothTrailZ[i];
       const bx = _smoothTrailX[i + 1];
       const bz = _smoothTrailZ[i + 1];
-      if (
-        !Number.isFinite(ax) ||
-        !Number.isFinite(az) ||
-        !Number.isFinite(bx) ||
-        !Number.isFinite(bz)
-      ) {
-        continue;
-      }
 
       const segDx = bx - ax;
       const segDz = bz - az;
       const segLenSq = segDx * segDx + segDz * segDz;
-
-      // Guard zero-length / overlapping points so normals never divide by zero
-      if (segLenSq < 1e-6 || (segLenSq < 0.015 && i < totalSmoothSegs - 1)) {
+      if (segLenSq < 1e-6) {
         continue;
       }
 
@@ -3595,21 +3708,18 @@ export class PaperRenderer {
         t2z /= l2;
       }
 
-      // Guard sharp >90-degree reversals so quads never twist into an elbow spike
-      if (t1x * t2x + t1z * t2z < 0.15) {
+      // Guard sharp turns so quads never twist into a triangular bowtie spike
+      if (t1x * t2x + t1z * t2z < 0.25) {
         t1x = dirX;
         t1z = dirZ;
         t2x = dirX;
         t2z = dirZ;
       }
 
-      const taper1 = i < 3 ? 0.45 + 0.55 * ((i + 1) / 3) : 1;
-      const taper2 = i + 1 < 3 ? 0.45 + 0.55 * ((i + 2) / 3) : 1;
-
-      const w1 = halfWidth * taper1;
-      const w2 = halfWidth * taper2;
-      const cw1 = coreHalf * taper1;
-      const cw2 = coreHalf * taper2;
+      const w1 = halfWidth;
+      const w2 = halfWidth;
+      const cw1 = coreHalf;
+      const cw2 = coreHalf;
 
       const n1x = -t1z * w1;
       const n1z = t1x * w1;
@@ -4070,7 +4180,7 @@ export class PaperRenderer {
       const s = p.size * Math.max(0.05, p.life / p.maxLife);
       this.dummy.position.set(p.x, p.y, p.z);
       this.dummy.rotation.set(p.rx, p.ry, p.rz);
-      this.dummy.scale.set(s, s, s);
+      this.dummy.scale.set(s, p.isConfetti ? s : s * 5.8, s);
       this.dummy.updateMatrix();
       this.particleMesh.setMatrixAt(i, this.dummy.matrix);
       anyActive = true;
@@ -4133,8 +4243,24 @@ export class PaperRenderer {
       this.fog.near = desiredFogNear;
       this.fog.far = desiredFogFar;
       this.camTarget.set(targetX, 0, targetZ);
-      const camScaleXZ = this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1;
-      const camScaleY = this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1;
+      const playerTerrPct =
+        followPlayer && player
+          ? (engine.territoryCounts[player.id] / Math.max(1, engine.totalPlayablePixels)) * 100
+          : 0;
+      const targetZoomMult =
+        followPlayer && player
+          ? 1 +
+            (player.dashTimer > 0 ? 0.1 : 0) +
+            Math.min(0.16, (playerTerrPct / 100) * 0.22)
+          : 1;
+      this.dynamicCamZoom = THREE.MathUtils.damp(this.dynamicCamZoom, targetZoomMult, 4.5, dt);
+
+      const camScaleXZ =
+        (this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1) *
+        this.dynamicCamZoom;
+      const camScaleY =
+        (this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1) *
+        this.dynamicCamZoom;
       if (followPlayer) {
         this.desiredCamPos.set(
           this.camTarget.x + this.camOffset.x * camScaleXZ,
@@ -4160,8 +4286,24 @@ export class PaperRenderer {
       this.camTarget.x = THREE.MathUtils.damp(this.camTarget.x, targetX, targetLambda, dt);
       this.camTarget.z = THREE.MathUtils.damp(this.camTarget.z, targetZ, targetLambda, dt);
 
-      const camScaleXZ = this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1;
-      const camScaleY = this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1;
+      const playerTerrPct =
+        followPlayer && player
+          ? (engine.territoryCounts[player.id] / Math.max(1, engine.totalPlayablePixels)) * 100
+          : 0;
+      const targetZoomMult =
+        followPlayer && player
+          ? 1 +
+            (player.dashTimer > 0 ? 0.1 : 0) +
+            Math.min(0.16, (playerTerrPct / 100) * 0.22)
+          : 1;
+      this.dynamicCamZoom = THREE.MathUtils.damp(this.dynamicCamZoom, targetZoomMult, 4.5, dt);
+
+      const camScaleXZ =
+        (this.isPortraitAspect ? 1.24 : this.isCompactMobile ? 1.22 : 1) *
+        this.dynamicCamZoom;
+      const camScaleY =
+        (this.isPortraitAspect ? 1.42 : this.isCompactMobile ? 1.22 : 1) *
+        this.dynamicCamZoom;
       if (followPlayer) {
         this.desiredCamPos.set(
           this.camTarget.x + this.camOffset.x * camScaleXZ,
@@ -4207,7 +4349,7 @@ export class PaperRenderer {
 
     this.camera.lookAt(this.camTarget.x, 0, this.camTarget.z);
 
-    this.dirLight.position.set(this.camTarget.x + 22, 54, this.camTarget.z + 20);
+    this.dirLight.position.set(this.camTarget.x + 30, 50, this.camTarget.z + 15);
     this.dirLight.target.position.set(this.camTarget.x, 0, this.camTarget.z);
     this.dirLight.target.updateMatrixWorld();
   }

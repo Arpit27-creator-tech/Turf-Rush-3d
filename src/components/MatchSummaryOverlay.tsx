@@ -3,6 +3,7 @@ import { ArrowRight, Coins, Film, Home, RotateCcw, Sparkles, Star, Trophy } from
 import type { NextUnlockSummary, RevealAdvanceResult } from '../game/characterReveal';
 import type { LevelConfig } from '../game/levelGenerator';
 import type { CountryLevelDef } from '../game/worldConquest';
+import type { MatchChallengeProgress } from '../game/matchChallenges';
 import { useIsCompactMobile } from '../hooks/useTouchDevice';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 
@@ -29,8 +30,12 @@ interface MatchSummaryOverlayProps {
   revealProgress?: RevealAdvanceResult | null;
   nextUnlock?: NextUnlockSummary;
   nextTargetCountry?: CountryLevelDef | null;
+  challenges?: MatchChallengeProgress[];
   onContinue: () => void;
   onRevive?: () => Promise<boolean>;
+  onRequestRevive?: () => Promise<boolean>;
+  onRequestDoubleCoins?: () => Promise<boolean>;
+  onRequestHeroTrial?: () => Promise<boolean>;
   onBackToMenu: () => void;
 }
 
@@ -47,11 +52,16 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
   revealProgress,
   nextUnlock,
   nextTargetCountry,
+  challenges,
   onContinue,
   onRevive,
+  onRequestRevive,
+  onRequestDoubleCoins,
+  onRequestHeroTrial,
   onBackToMenu,
 }) => {
   const [adBusy, setAdBusy] = useState(false);
+  const reviveHandler = onRequestRevive ?? onRevive;
   const isClear = summary.outcome === 'clear';
   const isCompactMobile = useIsCompactMobile();
 
@@ -117,10 +127,20 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
   }, [onContinue, adBusy]);
 
   const handleExtraLife = async () => {
-    if (!onRevive || adBusy) return;
+    if (!reviveHandler || adBusy) return;
     setAdBusy(true);
     try {
-      await onRevive();
+      await reviveHandler();
+    } finally {
+      setAdBusy(false);
+    }
+  };
+
+  const handleRewardedAction = async (cb?: () => Promise<boolean>) => {
+    if (!cb || adBusy) return;
+    setAdBusy(true);
+    try {
+      await cb();
     } finally {
       setAdBusy(false);
     }
@@ -387,6 +407,35 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
           </div>
         </div>
 
+        {/* Compact Daily Match Challenges Pill */}
+        {challenges && challenges.length > 0 && !isCompactMobile && (
+          <div className="clay-surface rounded-2xl px-3 py-2 mb-3 text-left">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
+              Daily Challenges
+            </div>
+            <div className="flex flex-col gap-1">
+              {challenges.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="flex items-center justify-between gap-2 text-[11px] font-bold"
+                >
+                  <span
+                    className={`truncate ${
+                      ch.completed ? 'text-emerald-700 line-through' : 'text-slate-800'
+                    }`}
+                  >
+                    {ch.completed ? '✓ ' : ''}
+                    {ch.label}
+                  </span>
+                  <span className="font-tabular shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/80 text-slate-700">
+                    {ch.completed ? `+${ch.rewardCoins}` : `${ch.progress}/${ch.target}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Primary 1-Tap Action + Secondary Buttons */}
         <div className={`flex flex-col ${isCompactMobile ? 'gap-1.5' : 'gap-2.5'}`}>
           <button
@@ -402,7 +451,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
           </button>
 
           <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {!isClear && summary.canRevive && onRevive && (
+            {!isClear && summary.canRevive && reviveHandler && (
               <button
                 type="button"
                 disabled={adBusy}
@@ -411,6 +460,30 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
               >
                 <Film className="w-3.5 h-3.5" />
                 {adBusy ? 'Loading Ad...' : 'Extra Life (Ad)'}
+              </button>
+            )}
+
+            {isClear && onRequestDoubleCoins && (
+              <button
+                type="button"
+                disabled={adBusy}
+                onClick={() => handleRewardedAction(onRequestDoubleCoins)}
+                className="clay-btn-amber flex-1 py-2.5 px-4 rounded-xl font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Film className="w-3.5 h-3.5" />
+                {adBusy ? 'Loading Ad...' : '2× Coins (Ad)'}
+              </button>
+            )}
+
+            {!isClear && onRequestHeroTrial && (
+              <button
+                type="button"
+                disabled={adBusy}
+                onClick={() => handleRewardedAction(onRequestHeroTrial)}
+                className="clay-btn-sky flex-1 py-2.5 px-4 rounded-xl font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {adBusy ? 'Loading Ad...' : 'Hero Trial (Ad)'}
               </button>
             )}
 

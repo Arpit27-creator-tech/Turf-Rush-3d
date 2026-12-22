@@ -22,6 +22,77 @@ export interface ClosestBoundaryResult {
   readonly outZ: number;
 }
 
+function pointToSegDistSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq <= 1e-10) {
+    const ex = px - ax;
+    const ez = pz - az;
+    return ex * ex + ez * ez;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  const cx = ax + dx * t;
+  const cz = az + dz * t;
+  const ex = px - cx;
+  const ez = pz - cz;
+  return ex * ex + ez * ez;
+}
+
+function segmentsIntersect2D(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number
+): boolean {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const cdx = dx - cx;
+  const cdz = dz - cz;
+  const denom = abx * cdz - abz * cdx;
+  if (Math.abs(denom) <= 1e-10) return false;
+  const acx = cx - ax;
+  const acz = cz - az;
+  const t = (acx * cdz - acz * cdx) / denom;
+  const u = (acx * abz - acz * abx) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+/**
+ * Fast allocation-free 2D segment-to-segment squared distance for swept anti-tunneling checks.
+ */
+export function segmentToSegmentDistSq(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number
+): number {
+  if (segmentsIntersect2D(ax, az, bx, bz, cx, cz, dx, dz)) {
+    return 0;
+  }
+  return Math.min(
+    pointToSegDistSq(ax, az, cx, cz, dx, dz),
+    pointToSegDistSq(bx, bz, cx, cz, dx, dz),
+    pointToSegDistSq(cx, cz, ax, az, bx, bz),
+    pointToSegDistSq(dx, dz, ax, az, bx, bz)
+  );
+}
+
 /**
  * Signed shoelace area in (x, z) coordinates where +x is East and +z is South.
  * Positive signed area corresponds to standard boundary order where outward edge normal is (dz, -dx).

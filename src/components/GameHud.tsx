@@ -123,6 +123,41 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const [dashKeyPressed, setDashKeyPressed] = useState(false);
   const [abilityKeyPressed, setAbilityKeyPressed] = useState(false);
+  const [hintDismissedByInput, setHintDismissedByInput] = useState(false);
+
+  const showControlHint =
+    !hintDismissedByInput &&
+    !dashKeyPressed &&
+    !abilityKeyPressed &&
+    !dashActive &&
+    !dashOnCooldown &&
+    shockCooldown <= 0 &&
+    !veilActive &&
+    !sandstormActive &&
+    hud.survivalTime <= 6;
+
+  useEffect(() => {
+    const dismissOnSteer = (e: KeyboardEvent) => {
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'KeyZ' ||
+        e.code === 'KeyQ' ||
+        e.code.startsWith('Arrow')
+      ) {
+        setHintDismissedByInput(true);
+      }
+    };
+    const dismissOnDrag = () => setHintDismissedByInput(true);
+    window.addEventListener('keydown', dismissOnSteer);
+    window.addEventListener('touchmove', dismissOnDrag, { passive: true, once: true });
+    return () => {
+      window.removeEventListener('keydown', dismissOnSteer);
+      window.removeEventListener('touchmove', dismissOnDrag);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -721,6 +756,52 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <span className="truncate">{b.text}</span>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Minimal Fading Control Hints (auto-dismissed on first move or ability) */}
+      <div
+        className={`pointer-events-none flex justify-center transition-opacity duration-500 ${
+          showControlHint ? 'opacity-95' : 'opacity-0'
+        }`}
+      >
+        {isTouchDevice ? (
+          <div className="hud-glass rounded-full px-3 py-1 text-[10px] font-extrabold text-slate-100 flex items-center gap-1.5">
+            <span aria-hidden="true">👆</span>
+            <span>Drag to Steer</span>
+            <span className="text-white/30">•</span>
+            <span>Tap Dash</span>
+          </div>
+        ) : (
+          <div className="hud-glass rounded-full px-3 py-1 text-[10px] font-extrabold text-slate-100 flex items-center gap-2">
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[9px]">
+                WASD
+              </kbd>
+              <span className="text-white/40">/</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[9px]">
+                ZQSD
+              </kbd>
+            </span>
+            <span className="text-white/30">•</span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[9px]">
+                SPACE
+              </kbd>
+              <span>Dash</span>
+            </span>
+            {hasHeroAbility && (
+              <>
+                <span className="text-white/30">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[9px]">
+                    E
+                  </kbd>
+                  <span>Ability</span>
+                </span>
+              </>
+            )}
           </div>
         )}
       </div>

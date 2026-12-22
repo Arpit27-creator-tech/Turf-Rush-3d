@@ -85,6 +85,10 @@ class SdkBridge {
     }
   }
 
+  hasAdSdk(): boolean {
+    return Boolean(this.getSdk()?.ad?.requestAd);
+  }
+
   requestRewardedAd(fallbackAction: () => Promise<boolean>): Promise<boolean> {
     const sdk = this.getSdk();
     if (!sdk?.ad?.requestAd) {

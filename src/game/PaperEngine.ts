@@ -23,6 +23,7 @@ import { getLevelConfig, type LevelConfig } from './levelGenerator.ts';
 import {
   clampAndSlidePolygon,
   findBestRespawnPoint,
+  segmentToSegmentDistSq,
   findSafeSpawnPoints,
   pointInPolygon,
   rasterizePolygonMask,
@@ -52,6 +53,8 @@ export const STARTING_PATCH_RADIUS_WORLD = 7.5;
 export const PLAYER_MOVE_SPEED = 19.0; // world units per second (balanced for country-sized arenas)
 export const PLAYER_TURN_SPEED = 9.8; // tight angular turn rate for player (rad/s)
 export const BOT_TURN_SPEED = 5.4; // angular turn rate for AI bots (rad/s)
+export const TURN_SMOOTH_RATE = 13.5; // exponential steering smoothing rate (1/s)
+export const SPEED_ACCEL_RATE = 18.0; // exponential acceleration & friction recovery rate (1/s)
 export const SELF_TRAIL_SAFE_DIST = 11.5; // safe arc-length tail buffer behind player (world units)
 export const SELF_TRAIL_MIN_POINTS = 18; // minimum trail points before self-hit checks activate
 
@@ -62,10 +65,14 @@ export const TURN_SPEED = BOT_TURN_SPEED;
 export const DASH_DURATION = 0.65; // seconds
 export const DASH_COOLDOWN = 4.0; // seconds
 export const DASH_SPEED_MULT = 1.65;
+export const DASH_BURST_MULT = 2.05; // peak initial dash burst multiplier (ease-out curve)
 export const SPAWN_GRACE_DURATION = 2.8; // seconds of early-match spawn protection for player
 export const VOLT_SHOCK_RADIUS = 20.0; // world units AOE radius for Volt Spark's [E] ability
 export const VOLT_STUN_DURATION = 2.0; // seconds hit bots are stunned and protected from cuts
 export const VOLT_SHOCK_COOLDOWN = 10.0; // seconds cooldown for Thunder Shock
+export const VOLT_SHOCK_KNOCKBACK = 26.0; // radial knockback impulse (world units/sec)
+export const KNOCKBACK_FRICTION = 8.5; // exponential ground friction decay for knockback (1/s)
+export const SHOCK_CONTROL_DAMP_DURATION = 0.35; // seconds of reduced steering control post-shock
 export const YETI_VEIL_DURATION = 2.5; // seconds Frost Fang's Glacial Veil lasts
 export const YETI_VEIL_COOLDOWN = 12.0; // seconds cooldown for Glacial Veil
 export const YETI_VEIL_SPEED_MULT = 1.15; // +15% speed boost during Glacial Veil
@@ -169,6 +176,12 @@ export interface PaperPlayer {
   revealPercent: number;
   x: number;
   z: number;
+  prevX: number;
+  prevZ: number;
+  currentSpeed: number;
+  knockbackVx: number;
+  knockbackVz: number;
+  controlDampTimer: number;
   angle: number;
   targetAngle: number | null;
   turnInput: number;
@@ -574,6 +587,12 @@ export class PaperEngine {
       revealPercent,
       x: 0,
       z: 0,
+      prevX: 0,
+      prevZ: 0,
+      currentSpeed: PLAYER_MOVE_SPEED,
+      knockbackVx: 0,
+      knockbackVz: 0,
+      controlDampTimer: 0,
       angle: -Math.PI / 2,
       targetAngle: null,
       turnInput: 0,
@@ -741,6 +760,12 @@ export class PaperEngine {
     player.alive = true;
     player.x = this.gridToWorld(spawnPx);
     player.z = this.gridToWorld(spawnPy);
+    player.prevX = player.x;
+    player.prevZ = player.z;
+    player.currentSpeed = PLAYER_MOVE_SPEED;
+    player.knockbackVx = 0;
+    player.knockbackVz = 0;
+    player.controlDampTimer = 0;
     player.angle = -Math.PI / 2;
     player.targetAngle = null;
     player.turnInput = 0;
@@ -797,6 +822,12 @@ export class PaperEngine {
     player.alive = true;
     player.x = x;
     player.z = z;
+    player.prevX = x;
+    player.prevZ = z;
+    player.currentSpeed = PLAYER_MOVE_SPEED;
+    player.knockbackVx = 0;
+    player.knockbackVz = 0;
+    player.controlDampTimer = 0;
     player.angle = startAngle;
     player.targetAngle = null;
     player.turnInput = 0;
@@ -909,6 +940,10 @@ export class PaperEngine {
     return this.playerEntity;
   }
 
+  getComboCount(): number {
+    return this.comboCount;
+  }
+
   triggerPlayerDash(): boolean {
     const p = this.playerEntity;
     if (!p || !p.alive || this.phase !== 'playing') return false;
@@ -931,7 +966,16 @@ export class PaperEngine {
       if (!other.alive || other.id === p.id) continue;
       const dx = other.x - p.x;
       const dz = other.z - p.z;
-      if (dx * dx + dz * dz <= rSq) {
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= rSq) {
+        const dist = Math.sqrt(distSq);
+        const dirX = dist > 1e-4 ? dx / dist : Math.cos(other.angle + Math.PI);
+        const dirZ = dist > 1e-4 ? dz / dist : Math.sin(other.angle + Math.PI);
+        const falloff = 1 - 0.45 * (dist / VOLT_SHOCK_RADIUS);
+        const impulse = VOLT_SHOCK_KNOCKBACK * falloff;
+        other.knockbackVx += dirX * impulse;
+        other.knockbackVz += dirZ * impulse;
+        other.controlDampTimer = SHOCK_CONTROL_DAMP_DURATION;
         other.stunTimer = VOLT_STUN_DURATION;
         other.angularVelocity = 0;
         hitCount++;
@@ -1080,7 +1124,12 @@ export class PaperEngine {
       ? this.currentLevel.botSpeedMultiplier
       : this.currentLevel.playerSpeedMultiplier;
     const speedBuff = p.speedTimer > 0 ? SPEED_BOOST_MULT : 1;
-    const dashBuff = p.dashTimer > 0 ? DASH_SPEED_MULT : 1;
+    let dashBuff = 1;
+    if (p.dashTimer > 0) {
+      const dashProgress = 1 - p.dashTimer / DASH_DURATION;
+      const easeOut = (1 - dashProgress) * (1 - dashProgress);
+      dashBuff = 1.12 + (DASH_BURST_MULT - 1.12) * easeOut;
+    }
     const veilBuff = p.veilTimer > 0 ? YETI_VEIL_SPEED_MULT : 1;
     const stormBuff = p.sandstormTimer > 0 ? DUNE_SANDSTORM_SPEED_MULT : 1;
     const freezeDebuff = p.frozenTimer > 0 ? FREEZE_SLOW_MULT : 1;
@@ -1174,10 +1223,34 @@ export class PaperEngine {
       if (p.sandstormTimer > 0) p.sandstormTimer = Math.max(0, p.sandstormTimer - dt);
       if (p.sandstormCooldown > 0) p.sandstormCooldown = Math.max(0, p.sandstormCooldown - dt);
       if (p.sandSlowTimer > 0) p.sandSlowTimer = Math.max(0, p.sandSlowTimer - dt);
+      if (p.controlDampTimer > 0) p.controlDampTimer = Math.max(0, p.controlDampTimer - dt);
+
+      const kbDecay = Math.exp(-KNOCKBACK_FRICTION * dt);
+      p.knockbackVx *= kbDecay;
+      p.knockbackVz *= kbDecay;
+      if (Math.abs(p.knockbackVx) < 0.02) p.knockbackVx = 0;
+      if (Math.abs(p.knockbackVz) < 0.02) p.knockbackVz = 0;
 
       if (p.stunTimer > 0) {
         p.angularVelocity = 0;
         p.roll += (0 - p.roll) * (1 - Math.exp(-14 * dt));
+        p.prevX = p.x;
+        p.prevZ = p.z;
+        if (p.knockbackVx !== 0 || p.knockbackVz !== 0) {
+          const kbClamped = clampAndSlidePolygon(
+            p.x + p.knockbackVx * dt,
+            p.z + p.knockbackVz * dt,
+            p.knockbackVx,
+            p.knockbackVz,
+            p.angle,
+            p.angle,
+            null,
+            arenaPoly,
+            wallMargin
+          );
+          p.x = kbClamped.x;
+          p.z = kbClamped.z;
+        }
         continue;
       }
 
@@ -1187,16 +1260,19 @@ export class PaperEngine {
 
       const prevAngle = p.angle;
       let angVel = 0;
+      const controlScale = p.controlDampTimer > 0 ? 0.45 : 1;
       if (p.isBot && p.turnInput !== 0) {
-        angVel = p.turnInput * BOT_TURN_SPEED;
+        angVel = p.turnInput * BOT_TURN_SPEED * controlScale;
         p.angle = Math.atan2(Math.sin(p.angle + angVel * dt), Math.cos(p.angle + angVel * dt));
       } else if (p.targetAngle !== null) {
         const diff = shortestAngleDiff(p.angle, p.targetAngle);
-        const turnSpeed = p.isBot ? BOT_TURN_SPEED : PLAYER_TURN_SPEED * this.turnSensitivity;
-        const maxStep = Math.max(0, turnSpeed * dt);
-        const step = Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
+        const turnRate =
+          (p.isBot ? BOT_TURN_SPEED * 1.45 : TURN_SMOOTH_RATE * this.turnSensitivity) *
+          controlScale;
+        const alpha = 1 - Math.exp(-turnRate * dt);
+        const step = diff * alpha;
         angVel = dt > 0 ? step / dt : 0;
-        p.angle = rotateTowards(p.angle, p.targetAngle, maxStep);
+        p.angle = Math.atan2(Math.sin(p.angle + step), Math.cos(p.angle + step));
       }
 
       p.angularVelocity = angVel;
@@ -1205,9 +1281,17 @@ export class PaperEngine {
 
       const prevX = p.x;
       const prevZ = p.z;
-      const moveSpeed = this.getPlayerMoveSpeed(p);
-      const vx = Math.cos(p.angle) * moveSpeed;
-      const vz = Math.sin(p.angle) * moveSpeed;
+      p.prevX = prevX;
+      p.prevZ = prevZ;
+
+      const targetSpeed = this.getPlayerMoveSpeed(p);
+      if (p.dashTimer > 0 && targetSpeed > p.currentSpeed) {
+        p.currentSpeed = targetSpeed;
+      } else {
+        p.currentSpeed += (targetSpeed - p.currentSpeed) * (1 - Math.exp(-SPEED_ACCEL_RATE * dt));
+      }
+      const vx = Math.cos(p.angle) * p.currentSpeed + p.knockbackVx;
+      const vz = Math.sin(p.angle) * p.currentSpeed + p.knockbackVz;
 
       const clamped = clampAndSlidePolygon(
         prevX + vx * dt,
@@ -1581,7 +1665,18 @@ export class PaperEngine {
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i];
           const b = pts[i + 1];
-          if (distToSegmentSq(mover.x, mover.z, a.x, a.z, b.x, b.z) <= hitRadiusSq) {
+          if (
+            segmentToSegmentDistSq(
+              mover.prevX,
+              mover.prevZ,
+              mover.x,
+              mover.z,
+              a.x,
+              a.z,
+              b.x,
+              b.z
+            ) <= hitRadiusSq
+          ) {
             hit = true;
             break;
           }

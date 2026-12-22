@@ -1,9 +1,19 @@
 // Zero-asset procedural Web Audio API sound effects for Turf Rush 3D.
 
+export const SFX_CONFIG = {
+  CAPTURE_BASE_HZ: 370,
+  CAPTURE_MAX_SEMITONES: 14,
+  SHOCK_START_HZ: 165,
+  SHOCK_END_HZ: 38,
+  TENSION_BASE_HZ: 210,
+  TENSION_COOLDOWN_MS: 2400,
+} as const;
+
 class SoundFxManager {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
+  private lastTensionMs = 0;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -59,7 +69,7 @@ class SoundFxManager {
     const sizeStep = Math.min(8, Math.max(0, Math.floor(percentGained * 1.4)));
     const comboStep = Math.min(6, Math.max(0, comboCount - 1));
     const semitones = Math.min(14, sizeStep + comboStep);
-    const baseFreq = 370 * Math.pow(2, semitones / 12);
+    const baseFreq = SFX_CONFIG.CAPTURE_BASE_HZ * Math.pow(2, semitones / 12);
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -161,6 +171,64 @@ class SoundFxManager {
     gain.connect(ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.02);
+  }
+
+  /**
+   * Punchy bass zap for SHOCK / Thunder Shock ability.
+   */
+  playShockZap(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const bass = ctx.createOscillator();
+    const bGain = ctx.createGain();
+    bass.type = 'sawtooth';
+    bass.frequency.setValueAtTime(SFX_CONFIG.SHOCK_START_HZ, now);
+    bass.frequency.exponentialRampToValueAtTime(SFX_CONFIG.SHOCK_END_HZ, now + 0.24);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(980, now);
+    filter.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+
+    bGain.gain.setValueAtTime(0.001, now);
+    bGain.gain.linearRampToValueAtTime(0.22, now + 0.015);
+    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+    bass.connect(filter);
+    filter.connect(bGain);
+    bGain.connect(ctx.destination);
+    bass.start(now);
+    bass.stop(now + 0.28);
+  }
+
+  /**
+   * Soft tension cue when stepping outside home turf (rate-limited).
+   */
+  playOutsideTensionCue(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastTensionMs < SFX_CONFIG.TENSION_COOLDOWN_MS) return;
+
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    this.lastTensionMs = nowMs;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(SFX_CONFIG.TENSION_BASE_HZ, now);
+    osc.frequency.exponentialRampToValueAtTime(SFX_CONFIG.TENSION_BASE_HZ * 1.18, now + 0.14);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
   }
 
   /**

@@ -80,15 +80,15 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const handleResize = () => renderer.resize();
     window.addEventListener('resize', handleResize);
 
-    const heldKeys = new Set<string>();
+    const heldDirs = new Set<'up' | 'down' | 'left' | 'right'>();
 
     const updateKeyboardSteering = () => {
       if (engine.phase !== 'playing') return;
 
-      const up = heldKeys.has('KeyW') || heldKeys.has('ArrowUp');
-      const down = heldKeys.has('KeyS') || heldKeys.has('ArrowDown');
-      const left = heldKeys.has('KeyA') || heldKeys.has('ArrowLeft');
-      const right = heldKeys.has('KeyD') || heldKeys.has('ArrowRight');
+      const up = heldDirs.has('up');
+      const down = heldDirs.has('down');
+      const left = heldDirs.has('left');
+      const right = heldDirs.has('right');
 
       let vx = 0;
       let vy = 0;
@@ -107,15 +107,25 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       engine.setPlayerTargetVector(vx / len, vy / len);
     };
 
-    const isControlCode = (code: string) =>
-      code === 'KeyW' ||
-      code === 'KeyA' ||
-      code === 'KeyS' ||
-      code === 'KeyD' ||
-      code === 'ArrowUp' ||
-      code === 'ArrowDown' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight';
+    const resolveControlDir = (
+      e: KeyboardEvent
+    ): 'up' | 'down' | 'left' | 'right' | null => {
+      const code = e.code;
+      const key = e.key.toLowerCase();
+      if (code === 'KeyW' || code === 'ArrowUp' || code === 'KeyZ' || key === 'z') {
+        return 'up';
+      }
+      if (code === 'KeyS' || code === 'ArrowDown' || key === 's') {
+        return 'down';
+      }
+      if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ' || key === 'q') {
+        return 'left';
+      }
+      if (code === 'KeyD' || code === 'ArrowRight' || key === 'd') {
+        return 'right';
+      }
+      return null;
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -139,6 +149,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         const triggered = engine.triggerPlayerAbility();
         if (triggered === 'thunder_shock') {
           soundEngine.playThunderShock();
+          soundFx.playShockZap();
           onHudUpdateRef.current(engine.getHudSnapshot());
         } else if (triggered === 'glacial_veil') {
           soundEngine.playGlacialVeil();
@@ -150,10 +161,11 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         }
         return;
       }
-      if (isControlCode(e.code)) {
+      const dir = resolveControlDir(e);
+      if (dir) {
         e.preventDefault();
         soundEngine.unlock();
-        heldKeys.add(e.code);
+        heldDirs.add(dir);
         updateKeyboardSteering();
       }
     };
@@ -161,13 +173,14 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const handleKeyUp = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (heldKeys.delete(e.code)) {
+      const dir = resolveControlDir(e);
+      if (dir && heldDirs.delete(dir)) {
         updateKeyboardSteering();
       }
     };
 
     const handleBlur = () => {
-      heldKeys.clear();
+      heldDirs.clear();
       engine.clearPlayerControl();
     };
 

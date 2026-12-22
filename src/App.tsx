@@ -55,6 +55,11 @@ import {
   TOTAL_CONQUEST_COUNTRIES,
 } from './game/worldConquest';
 import { PaperEngine, type PaperEvent, type PaperHudSnapshot } from './game/PaperEngine';
+import {
+  loadMatchChallengesState,
+  recordMatchChallengeProgress,
+  type MatchChallengesState,
+} from './game/matchChallenges';
 import { audioManager } from './utils/audioManager';
 import type { CapturePopupSpawn, PaperRenderer } from './renderer/PaperRenderer';
 
@@ -183,6 +188,10 @@ export function App() {
       : inventory.highestUnlockedLevel
   );
   const [nickname, setNickname] = useState<string>('Player');
+  const [challengesState, setChallengesState] = useState<MatchChallengesState>(() =>
+    loadMatchChallengesState()
+  );
+  const runCombosTriggeredRef = useRef(0);
   const [activeModal, setActiveModal] = useState<MenuModalType>('none');
   const [matchSummary, setMatchSummary] = useState<MatchSummaryData | null>(null);
   const [pendingUnlockReveal, setPendingUnlockReveal] = useState<RevealAdvanceResult | null>(
@@ -362,6 +371,8 @@ export function App() {
 
     setInventory(freshInventory);
     setRevealState(freshReveal);
+    setChallengesState(loadMatchChallengesState());
+    runCombosTriggeredRef.current = 0;
     setSelectedLevelNumber(initialLevelNumber);
     runBaselineBestRef.current = 0;
     setMatchSummary(null);
@@ -532,6 +543,7 @@ export function App() {
       soundEngine.unlock();
       soundFx.unlock();
       soundEngine.playThunderShock();
+      soundFx.playShockZap();
       setHud(engineRef.current.getHudSnapshot());
     } else if (triggered === 'glacial_veil') {
       soundEngine.unlock();
@@ -867,7 +879,46 @@ export function App() {
     }
   }, [inventory.settings.sfxEnabled]);
 
+  const handleRequestDoubleCoins = useCallback(async (): Promise<boolean> => {
+    if (!matchSummary || matchSummary.outcome !== 'clear' || matchSummary.coinsEarned <= 0) {
+      return false;
+    }
+    const ok = await sdkBridge.requestRewardedAd(async () => true);
+    if (!ok) return false;
+    const bonus = matchSummary.coinsEarned;
+    updateInventory((prev) => ({
+      ...prev,
+      coins: prev.coins + bonus,
+    }));
+    setMatchSummary((prev) =>
+      prev ? { ...prev, coinsEarned: prev.coinsEarned + bonus } : prev
+    );
+    setCelebration({
+      title: '2× REWARD!',
+      subtitle: `+${bonus} Bonus Coins`,
+      kind: 'coins',
+      icon: '🪙',
+    });
+    return true;
+  }, [matchSummary, updateInventory]);
+
+  const handleRequestHeroTrial = useCallback(async (): Promise<boolean> => {
+    const ok = await sdkBridge.requestRewardedAd(async () => true);
+    if (!ok) return false;
+    setMatchSummary(null);
+    return triggerRewardedRevive();
+  }, [triggerRewardedRevive]);
+
+  const wasOutsideTurfRef = useRef(false);
   const handleHudUpdate = useCallback((snapshot: PaperHudSnapshot) => {
+    const p = engineRef.current.getPlayer();
+    const isTrailing = Boolean(
+      snapshot.phase === 'playing' && p && p.alive && p.trailPoints.length > 0
+    );
+    if (isTrailing && !wasOutsideTurfRef.current) {
+      soundFx.playOutsideTensionCue();
+    }
+    wasOutsideTurfRef.current = isTrailing;
     setHud(snapshot);
   }, []);
 
@@ -882,11 +933,18 @@ export function App() {
         if (ev.type === 'capture' && ev.entityId === playerId) {
           soundFx.playCapturePop(ev.percentGained, ev.comboCount);
           haptics.impactLight();
+          if (ev.comboCount >= 2) {
+            runCombosTriggeredRef.current += 1;
+          }
           if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
         } else if (ev.type === 'powerup' && ev.entityId === playerId) {
           soundEngine.playPowerUp(ev.powerType);
         } else if (ev.type === 'kill') {
-          if (ev.killerId === playerId) {
+          if (ev.victimId === playerId) {
+            soundEngine.playDeath();
+          } else if (ev.killerId === ev.victimId) {
+            // Skip self-elimination entries in the kill feed
+          } else if (ev.killerId === playerId) {
             soundFx.playEliminationChime();
             haptics.impactMedium();
             if (ev.coinsEarned > 0) earnedCoinsDelta += ev.coinsEarned;
@@ -895,9 +953,7 @@ export function App() {
               text: `You eliminated ${ev.victimName}!`,
               color: ev.color,
             });
-          } else if (ev.victimId === playerId) {
-            soundEngine.playDeath();
-          } else if (ev.killerName) {
+          } else if (ev.killerName && ev.killerName !== ev.victimName) {
             newBanners.push({
               id: bannerIdRef.current++,
               text: `${ev.killerName} eliminated ${ev.victimName}`,
@@ -1012,6 +1068,35 @@ export function App() {
           reason: diedEvent.reason,
           canRevive: snap.canRevive,
         });
+      }
+
+      if (clearedEvent !== null || diedEvent !== null) {
+        const challengeResult = recordMatchChallengeProgress({
+          kills: clearedEvent ? clearedEvent.kills : diedEvent!.kills,
+          maxPercent: clearedEvent ? clearedEvent.percent : diedEvent!.percent,
+          combosTriggered: runCombosTriggeredRef.current,
+          survivalTime: clearedEvent
+            ? clearedEvent.survivalTime
+            : diedEvent!.survivalTime,
+          biggestStealPercent: clearedEvent
+            ? clearedEvent.biggestStealPercent
+            : diedEvent!.biggestStealPercent,
+        });
+        runCombosTriggeredRef.current = 0;
+        setChallengesState(challengeResult.state);
+        if (challengeResult.bonusCoins > 0) {
+          earnedCoinsDelta += challengeResult.bonusCoins;
+        }
+        if (challengeResult.newlyCompleted.length > 0) {
+          setCelebration({
+            title: 'CHALLENGE COMPLETE!',
+            subtitle: `${challengeResult.newlyCompleted
+              .map((c) => c.label)
+              .join(' • ')} (+${challengeResult.bonusCoins} Coins)`,
+            kind: 'coins',
+            icon: '🏆',
+          });
+        }
       }
 
       if (
@@ -1210,8 +1295,21 @@ export function App() {
             getCountryByLevelNumber(matchSummary.level.levelNumber + 1) ??
             getNextTargetCountry(inventory.clearedCountries)
           }
+          challenges={challengesState.challenges}
           onContinue={handleContinueFromSummary}
-          onRevive={matchSummary.canRevive ? triggerRewardedRevive : undefined}
+          onRequestRevive={matchSummary.canRevive ? triggerRewardedRevive : undefined}
+          onRequestDoubleCoins={
+            sdkBridge.hasAdSdk() &&
+            matchSummary.outcome === 'clear' &&
+            matchSummary.coinsEarned > 0
+              ? handleRequestDoubleCoins
+              : undefined
+          }
+          onRequestHeroTrial={
+            sdkBridge.hasAdSdk() && matchSummary.outcome === 'eliminated'
+              ? handleRequestHeroTrial
+              : undefined
+          }
           onBackToMenu={handleBackToMenu}
         />
       )}

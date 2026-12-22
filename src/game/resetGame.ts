@@ -4,6 +4,7 @@ import {
 } from './characterReveal';
 import { resetLoopGuideSeen } from './onboarding';
 import { resetDailyHotCountryClaimed } from './dailyHotCountry';
+import { clearMatchChallengesState } from './matchChallenges';
 import {
   loadInventory,
   resetInventoryStorage,
@@ -33,6 +34,7 @@ export function resetGameProgress(preservedSettings?: GameSettings): ResetGameRe
   resetInventoryStorage();
   resetLoopGuideSeen();
   resetDailyHotCountryClaimed();
+  clearMatchChallengesState();
   const revealState = resetCharacterRevealStorage();
 
   try {

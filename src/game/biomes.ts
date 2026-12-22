@@ -139,7 +139,7 @@ export function paintBiomeFloorCanvas(canvas: HTMLCanvasElement, biomeId: BiomeI
   };
 
   if (biomeId === 'grass') {
-    // Seamless multi-frequency organic turf shading + fine grain (zero circular blotches)
+    // Seamless multi-frequency sunlit turf shading + rich grass tufts
     const imgData = ctx.getImageData(0, 0, size, size);
     const data = imgData.data;
     const inv = (Math.PI * 2) / size;
@@ -149,37 +149,43 @@ export function paintBiomeFloorCanvas(canvas: HTMLCanvasElement, biomeId: BiomeI
       const sy3 = Math.sin(y * inv * 9 + 2.4);
       for (let x = 0; x < size; x++) {
         const wave =
-          Math.sin(x * inv * 2 + 0.5) * sy1 * 0.45 +
-          Math.cos(x * inv * 5 + sy1) * cy2 * 0.35 +
-          Math.sin(x * inv * 9 + 1.7) * sy3 * 0.2;
-        const micro = (rand() - 0.5) * 9;
-        const delta = wave * 7 + micro;
+          Math.sin(x * inv * 2 + 0.5) * sy1 * 0.48 +
+          Math.cos(x * inv * 5 + sy1) * cy2 * 0.34 +
+          Math.sin(x * inv * 9 + 1.7) * sy3 * 0.18;
+        const micro = (rand() - 0.5) * 14;
+        const delta = wave * 15 + micro;
         const idx = (y * size + x) * 4;
-        data[idx] = Math.max(0, Math.min(255, data[idx] + delta * 0.65));
-        data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1] + delta * 1.1));
-        data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2] + delta * 0.55));
+        data[idx] = Math.max(0, Math.min(255, data[idx] + delta * 0.82));
+        data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1] + delta * 1.18));
+        data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2] + delta * 0.38));
       }
     }
     ctx.putImageData(imgData, 0, 0);
 
-    // Fine directional grass blades with light/shadow variation wrapped seamlessly
-    for (let i = 0; i < 820; i++) {
+    // Dense 3-blade grass tufts with sunlit lime highlights & deep mossy shadows
+    for (let i = 0; i < 950; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const lean = (rand() - 0.5) * 5.5;
-      const h = 4.5 + rand() * 6.5;
-      const isHighlight = rand() > 0.54;
+      const isHighlight = rand() > 0.46;
       ctx.strokeStyle = isHighlight
-        ? 'rgba(187, 247, 208, 0.24)'
-        : 'rgba(20, 83, 45, 0.2)';
-      ctx.lineWidth = 1.35;
+        ? 'rgba(190, 242, 100, 0.36)'
+        : 'rgba(30, 68, 22, 0.32)';
+      ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
+      const blades = 3;
+      const spread = 3.6 + rand() * 2.5;
+      const baseH = 5.0 + rand() * 6.5;
       drawWrapped((ox, oy) => {
-        if (x + ox < -10 || x + ox > size + 10 || y + oy < -10 || y + oy > size + 10) return;
-        ctx.beginPath();
-        ctx.moveTo(x + ox, y + oy);
-        ctx.lineTo(x + ox + lean, y + oy - h);
-        ctx.stroke();
+        if (x + ox < -12 || x + ox > size + 12 || y + oy < -12 || y + oy > size + 12) return;
+        for (let b = 0; b < blades; b++) {
+          const offset = (b - 1) * (spread * 0.55);
+          const lean = offset * 1.45 + (rand() - 0.5) * 1.8;
+          const bh = baseH * (b === 1 ? 1.12 : 0.82);
+          ctx.beginPath();
+          ctx.moveTo(x + ox + offset * 0.35, y + oy);
+          ctx.lineTo(x + ox + lean, y + oy - bh);
+          ctx.stroke();
+        }
       });
     }
     return;
