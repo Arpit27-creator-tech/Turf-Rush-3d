@@ -705,6 +705,11 @@ export class PaperRenderer {
   private cameraShakeDuration = 0.09;
   private cameraShakeAmp = 0;
   private dynamicCamZoom = 1;
+  private fpsSampleFrames = 0;
+  private fpsSampleAccum = 0;
+  private lowFpsStreak = 0;
+  private highFpsStreak = 0;
+  private dynamicShadowsDisabled = false;
 
   // Player visuals + shared character mesh & topper geometries/materials
   private readonly playerVisuals = new Map<number, PlayerVisual>();
@@ -826,7 +831,7 @@ export class PaperRenderer {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1645,10 +1650,11 @@ export class PaperRenderer {
     if (this.disposed) return;
     this.quality = quality;
     this.renderer.setPixelRatio(
-      quality === 'high' ? Math.min(window.devicePixelRatio, 2) : 1
+      quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1
     );
-    this.renderer.shadowMap.enabled = quality === 'high';
-    this.dirLight.castShadow = quality === 'high';
+    const enableShadows = quality === 'high' && !this.dynamicShadowsDisabled;
+    this.renderer.shadowMap.enabled = enableShadows;
+    this.dirLight.castShadow = enableShadows;
     this.snowMesh.visible =
       (this.activeBiomeId === 'ice' ||
         this.activeBiomeId === 'desert' ||
@@ -1667,6 +1673,9 @@ export class PaperRenderer {
     const h = this.container.clientHeight || window.innerHeight;
     this.isPortraitAspect = w < h;
     this.isCompactMobile = w < 768 || h < 520;
+    this.renderer.setPixelRatio(
+      this.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1
+    );
     this.camera.fov = this.isPortraitAspect ? 52 : this.isCompactMobile ? 49 : 44;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1946,6 +1955,37 @@ export class PaperRenderer {
   render(engine: PaperEngine, accumulator: number, dt: number, leaderId: number): void {
     if (this.disposed) return;
     this.elapsed += dt;
+
+    // Rolling-FPS dynamic quality check: step down real-time shadows if FPS drops consistently
+    if (dt > 0 && dt < 0.1) {
+      this.fpsSampleFrames++;
+      this.fpsSampleAccum += dt;
+      if (this.fpsSampleAccum >= 1.0) {
+        const avgFps = this.fpsSampleFrames / this.fpsSampleAccum;
+        this.fpsSampleFrames = 0;
+        this.fpsSampleAccum = 0;
+        if (avgFps < 45) {
+          this.lowFpsStreak++;
+          this.highFpsStreak = 0;
+          if (this.lowFpsStreak >= 3 && !this.dynamicShadowsDisabled) {
+            this.dynamicShadowsDisabled = true;
+            this.renderer.shadowMap.enabled = false;
+            this.dirLight.castShadow = false;
+          }
+        } else if (avgFps >= 55 && this.dynamicShadowsDisabled && this.quality === 'high') {
+          this.highFpsStreak++;
+          this.lowFpsStreak = 0;
+          if (this.highFpsStreak >= 3) {
+            this.dynamicShadowsDisabled = false;
+            this.renderer.shadowMap.enabled = true;
+            this.dirLight.castShadow = true;
+          }
+        } else {
+          this.lowFpsStreak = 0;
+          this.highFpsStreak = 0;
+        }
+      }
+    }
     // Animate subtle longitudinal energy flow along active trails & Cyber Grid perimeter pulse
     this.trailGradientTex.offset.x = (this.trailGradientTex.offset.x - dt * 1.15) % 1;
     this.trailCoreTex.offset.x = (this.trailCoreTex.offset.x - dt * 1.85) % 1;

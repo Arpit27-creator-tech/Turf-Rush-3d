@@ -223,9 +223,10 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         onEventsRef.current(events, playerId);
       }
 
-      hudTimer += frameDt;
+      hudTimer += pausedRef.current ? 0 : frameDt;
+      const phaseChanged = engine.phase !== lastPhase;
       let snap: PaperHudSnapshot | null = null;
-      if (hudTimer >= 0.08 || engine.phase !== lastPhase) {
+      if (phaseChanged || (engine.phase === 'playing' && hudTimer >= 0.11)) {
         hudTimer = 0;
         lastPhase = engine.phase;
         snap = engine.getHudSnapshot();
