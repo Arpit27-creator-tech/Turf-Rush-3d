@@ -676,17 +676,13 @@ export const GameHud: React.FC<GameHudProps> = ({
               >
                 <span>{fpsStats.fps} FPS</span>
                 <span className="text-white/35">|</span>
-                <span className="text-slate-200">{fpsStats.frameMs}ms</span>
-                <span className="text-white/35">|</span>
                 <span className="text-rose-200">max {fpsStats.maxFrameMs}ms</span>
-                <span className="text-white/35">|</span>
-                <span className="text-sky-300">
-                  u{fpsStats.updateMs}/r{fpsStats.renderMs}
-                </span>
                 <span className="hidden sm:inline text-white/35">|</span>
                 <span className="hidden sm:inline text-amber-200">
                   {fpsStats.calls}c/{Math.round(fpsStats.triangles / 1000)}k
                 </span>
+                <span className="text-white/35">|</span>
+                <span className="uppercase text-sky-300">{fpsStats.tier}</span>
               </div>
             )}
             <button

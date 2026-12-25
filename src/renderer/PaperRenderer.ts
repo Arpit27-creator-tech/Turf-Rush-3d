@@ -28,8 +28,11 @@ import {
 } from './trailTextures';
 import { FREEZE_PULSE_RADIUS, type PowerUpType } from '../game/powerups';
 import {
+  QualityManager,
+  type QualityTier,
+} from '../engine/QualityManager';
+import {
   isMobileDevice,
-  resolveEffectiveQuality,
   type EffectiveQuality,
 } from '../utils/devicePerf';
 import {
@@ -750,11 +753,6 @@ export class PaperRenderer {
   private cameraShakeDuration = 0.09;
   private cameraShakeAmp = 0;
   private dynamicCamZoom = 1;
-  private fpsSampleFrames = 0;
-  private fpsSampleAccum = 0;
-  private lowFpsStreak = 0;
-  private highFpsStreak = 0;
-  private dynamicShadowsDisabled = false;
 
   // Player visuals + shared character mesh & topper geometries/materials
   private readonly playerVisuals = new Map<number, PlayerVisual>();
@@ -847,8 +845,8 @@ export class PaperRenderer {
   private readonly disposableMaterials: THREE.Material[] = [];
   private readonly disposableTextures: THREE.Texture[] = [];
 
-  private qualitySetting: GraphicsQuality = 'auto';
-  private quality: EffectiveQuality = resolveEffectiveQuality('auto');
+  private readonly qualityManager = new QualityManager('auto');
+  private quality: EffectiveQuality = this.qualityManager.getTier();
   private popupCounter = 1;
   private elapsed = 0;
   private disposed = false;
@@ -880,14 +878,11 @@ export class PaperRenderer {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(w, h);
-    const initialDpr =
-      this.quality === 'low'
-        ? 1.0
-        : this.quality === 'medium'
-          ? Math.min(window.devicePixelRatio, 1.15)
-          : Math.min(window.devicePixelRatio, 1.5);
-    this.renderer.setPixelRatio(initialDpr);
-    const initialShadows = this.quality === 'high';
+    const initialBudget = this.qualityManager.getBudget();
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, initialBudget.pixelRatioMax)
+    );
+    const initialShadows = initialBudget.shadowMode !== 'contact';
     this.renderer.shadowMap.enabled = initialShadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -905,7 +900,8 @@ export class PaperRenderer {
     this.dirLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
     this.dirLight.position.set(30, 50, 15);
     this.dirLight.castShadow = initialShadows;
-    this.dirLight.shadow.mapSize.set(1024, 1024);
+    const initShadowSize = initialBudget.shadowMapSize || 1024;
+    this.dirLight.shadow.mapSize.set(initShadowSize, initShadowSize);
     const d = 35;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
@@ -1728,39 +1724,65 @@ export class PaperRenderer {
   }
 
   private getTargetPixelRatio(): number {
-    if (this.quality === 'low') return 1.0;
-    if (this.quality === 'medium') return Math.min(window.devicePixelRatio, 1.15);
-    return Math.min(window.devicePixelRatio, 1.5);
+    return Math.min(window.devicePixelRatio, this.qualityManager.getBudget().pixelRatioMax);
   }
 
-  setQuality(qualitySetting: GraphicsQuality): void {
-    if (this.disposed) return;
-    const prevQuality = this.quality;
-    this.qualitySetting = qualitySetting;
-    this.quality = resolveEffectiveQuality(qualitySetting);
+  private applyQualityTier(rebuildAtmosphere: boolean): void {
+    const budget = this.qualityManager.getBudget();
+    this.quality = budget.tier;
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
-    const enableShadows = this.quality === 'high' && !this.dynamicShadowsDisabled;
+
+    const enableShadows = budget.shadowMode !== 'contact';
     this.renderer.shadowMap.enabled = enableShadows;
     this.dirLight.castShadow = enableShadows;
+    if (
+      enableShadows &&
+      budget.shadowMapSize > 0 &&
+      this.dirLight.shadow.mapSize.x !== budget.shadowMapSize
+    ) {
+      this.dirLight.shadow.mapSize.set(budget.shadowMapSize, budget.shadowMapSize);
+      this.dirLight.shadow.map?.dispose();
+      this.dirLight.shadow.map = null;
+    }
+
     this.snowMesh.visible =
       (this.activeBiomeId === 'ice' ||
         this.activeBiomeId === 'desert' ||
         this.activeBiomeId === 'cyber') &&
       this.quality === 'high';
+
     for (let sIdx = 0; sIdx < this.territorySkirtMeshes.length; sIdx++) {
       this.territorySkirtMeshes[sIdx].visible =
         this.quality === 'high' ||
         (this.quality === 'medium' && sIdx % 2 === 0) ||
         (this.quality === 'low' && sIdx === 2);
     }
-    this.juicyParticles.setQuality(this.quality);
-    if (prevQuality !== this.quality && this.lastAppliedLevelNumber > 0) {
+
+    this.juicyParticles.setBudget(budget.particleCap, budget.dustCap);
+    if (rebuildAtmosphere && this.lastAppliedLevelNumber > 0) {
       const lvl = getLevelConfig(this.lastAppliedLevelNumber);
       this.biomeAtmosphere.rebuild(this.activeBiomeId, lvl.arenaPolygon, this.quality);
       this.applyLevelTheme(lvl);
     } else {
       this.biomeAtmosphere.setQuality(this.quality);
     }
+  }
+
+  getQualityTier(): QualityTier {
+    return this.qualityManager.getTier();
+  }
+
+  recordFrameTime(rawDtMs: number): void {
+    if (this.disposed) return;
+    if (this.qualityManager.recordFrame(rawDtMs)) {
+      this.applyQualityTier(true);
+    }
+  }
+
+  setQuality(qualitySetting: GraphicsQuality): void {
+    if (this.disposed) return;
+    const changed = this.qualityManager.setMode(qualitySetting);
+    this.applyQualityTier(changed);
   }
 
   setDangerChevronCallback(cb: ((state: DangerChevronState | null) => void) | null): void {
@@ -1773,7 +1795,6 @@ export class PaperRenderer {
     const h = this.container.clientHeight || window.innerHeight;
     this.isPortraitAspect = w < h;
     this.isCompactMobile = w < 768 || h < 520;
-    this.quality = resolveEffectiveQuality(this.qualitySetting);
     this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.camera.fov = this.isPortraitAspect ? 52 : this.isCompactMobile ? 49 : 44;
     this.camera.aspect = w / h;
@@ -2054,37 +2075,6 @@ export class PaperRenderer {
   render(engine: PaperEngine, accumulator: number, dt: number, leaderId: number): void {
     if (this.disposed) return;
     this.elapsed += dt;
-
-    // Rolling-FPS dynamic quality check: step down real-time shadows if FPS drops consistently
-    if (dt > 0 && dt < 0.1) {
-      this.fpsSampleFrames++;
-      this.fpsSampleAccum += dt;
-      if (this.fpsSampleAccum >= 1.0) {
-        const avgFps = this.fpsSampleFrames / this.fpsSampleAccum;
-        this.fpsSampleFrames = 0;
-        this.fpsSampleAccum = 0;
-        if (avgFps < 45) {
-          this.lowFpsStreak++;
-          this.highFpsStreak = 0;
-          if (this.lowFpsStreak >= 3 && !this.dynamicShadowsDisabled) {
-            this.dynamicShadowsDisabled = true;
-            this.renderer.shadowMap.enabled = false;
-            this.dirLight.castShadow = false;
-          }
-        } else if (avgFps >= 55 && this.dynamicShadowsDisabled && this.quality === 'high') {
-          this.highFpsStreak++;
-          this.lowFpsStreak = 0;
-          if (this.highFpsStreak >= 3) {
-            this.dynamicShadowsDisabled = false;
-            this.renderer.shadowMap.enabled = true;
-            this.dirLight.castShadow = true;
-          }
-        } else {
-          this.lowFpsStreak = 0;
-          this.highFpsStreak = 0;
-        }
-      }
-    }
     // Animate subtle longitudinal energy flow along active trails & Cyber Grid perimeter pulse
     this.trailGradientTex.offset.x = (this.trailGradientTex.offset.x - dt * 1.15) % 1;
     this.trailCoreTex.offset.x = (this.trailCoreTex.offset.x - dt * 1.85) % 1;

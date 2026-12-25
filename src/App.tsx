@@ -196,6 +196,7 @@ export function App() {
     renderMs: 0,
     calls: 0,
     triangles: 0,
+    tier: 'high',
   });
   const [challengesState, setChallengesState] = useState<MatchChallengesState>(() =>
     loadMatchChallengesState()

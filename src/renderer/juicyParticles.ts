@@ -53,16 +53,20 @@ export class JuicyParticlePool {
   private glowLimit = MAX_GLOW_PARTICLES;
   private dustLimit = MAX_DUST_PARTICLES;
 
+  setBudget(glowCap: number, dustCap: number): void {
+    this.glowLimit = Math.max(0, Math.min(MAX_GLOW_PARTICLES, glowCap));
+    this.dustLimit = Math.max(0, Math.min(MAX_DUST_PARTICLES, dustCap));
+    this.group.visible = this.glowLimit > 0 || this.dustLimit > 0;
+  }
+
   setQuality(quality: EffectiveQuality): void {
     if (quality === 'low') {
-      this.glowLimit = 0;
-      this.dustLimit = 0;
-      this.group.visible = false;
-      return;
+      this.setBudget(15, 6);
+    } else if (quality === 'medium') {
+      this.setBudget(40, 16);
+    } else {
+      this.setBudget(120, 48);
     }
-    this.group.visible = true;
-    this.glowLimit = quality === 'medium' ? 28 : MAX_GLOW_PARTICLES;
-    this.dustLimit = quality === 'medium' ? 12 : MAX_DUST_PARTICLES;
   }
 
   constructor() {

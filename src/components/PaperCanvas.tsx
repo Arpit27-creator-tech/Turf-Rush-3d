@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { soundFx } from '../audio/soundFx';
 import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
+import type { QualityTier } from '../engine/QualityManager';
 import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
-import { isMobileDevice } from '../utils/devicePerf';
 
 export interface FpsStats {
   fps: number;
@@ -13,6 +13,7 @@ export interface FpsStats {
   renderMs: number;
   calls: number;
   triangles: number;
+  tier: QualityTier;
 }
 
 interface PaperCanvasProps {
@@ -206,7 +207,8 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     let renderMsAccum = 0;
     let smoothedRenderDt = 1 / 60;
     let lastPhase = engine.phase;
-    const hudInterval = isMobileDevice() ? 0.18 : 0.11;
+    let lastHudSignature = '';
+    const hudInterval = 0.14; // ~7 Hz fixed HUD snapshot cadence
 
     const loop = (now: number) => {
       rafId = requestAnimationFrame(loop);
@@ -216,6 +218,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       lastTime = now;
       if (rawDtMs > maxFrameMs) maxFrameMs = rawDtMs;
       smoothedRenderDt = smoothedRenderDt * 0.72 + frameDt * 0.28;
+      renderer.recordFrameTime(rawDtMs);
 
       const tUpdateStart = performance.now();
       if (!pausedRef.current) {
@@ -256,7 +259,11 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         hudTimer = 0;
         lastPhase = engine.phase;
         snap = engine.getHudSnapshot();
-        onHudUpdateRef.current(snap);
+        const sig = `${snap.phase}|${snap.playerPercent.toFixed(1)}|${snap.roundKills}|${snap.coinsEarnedRun}|${snap.comboCount}|${snap.leaderId}|${snap.activePowerUps.dash.toFixed(1)}|${snap.activePowerUps.dashCooldown.toFixed(1)}|${snap.activePowerUps.shockCooldown.toFixed(1)}|${snap.activePowerUps.veil.toFixed(1)}|${snap.activePowerUps.sandstorm.toFixed(1)}|${snap.leaderboard[0]?.percent.toFixed(1) ?? ''}`;
+        if (phaseChanged || sig !== lastHudSignature) {
+          lastHudSignature = sig;
+          onHudUpdateRef.current(snap);
+        }
       }
 
       const leaderId = snap ? snap.leaderId : engine.getLeaderId();
@@ -279,6 +286,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
           renderMs: Number((renderMsAccum / fpsFrames).toFixed(1)),
           calls: info.calls,
           triangles: info.triangles,
+          tier: renderer.getQualityTier(),
         });
         fpsFrames = 0;
         fpsAccum = 0;
