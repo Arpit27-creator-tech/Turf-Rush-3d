@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { soundFx } from '../audio/soundFx';
 import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
@@ -8,6 +8,7 @@ import { isMobileDevice } from '../utils/devicePerf';
 export interface FpsStats {
   fps: number;
   frameMs: number;
+  maxFrameMs: number;
   updateMs: number;
   renderMs: number;
   calls: number;
@@ -22,14 +23,6 @@ interface PaperCanvasProps {
   onEvents: (events: PaperEvent[], playerId: number | null) => void;
   onCapturePopup: (popup: CapturePopupSpawn) => void;
   onFpsUpdate?: (stats: FpsStats) => void;
-}
-
-interface DragJoystick {
-  active: boolean;
-  originX: number;
-  originY: number;
-  knobX: number;
-  knobY: number;
 }
 
 const JOY_RADIUS = 50;
@@ -62,15 +55,15 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     pausedRef.current = paused;
   }, [paused]);
 
-  const [joystick, setJoystick] = useState<DragJoystick>({
-    active: false,
-    originX: 0,
-    originY: 0,
-    knobX: 0,
-    knobY: 0,
-  });
   const activePointerIdRef = useRef<number | null>(null);
   const joyOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pointerInputRef = useRef<{ active: boolean; dx: number; dy: number }>({
+    active: false,
+    dx: 0,
+    dy: 0,
+  });
+  const joyRingRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
   const dangerChevronRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -208,8 +201,10 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     let hudTimer = 0;
     let fpsFrames = 0;
     let fpsAccum = 0;
+    let maxFrameMs = 0;
     let updateMsAccum = 0;
     let renderMsAccum = 0;
+    let smoothedRenderDt = 1 / 60;
     let lastPhase = engine.phase;
     const hudInterval = isMobileDevice() ? 0.18 : 0.11;
 
@@ -219,9 +214,17 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const rawDtMs = Math.max(0, now - lastTime);
       const frameDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
+      if (rawDtMs > maxFrameMs) maxFrameMs = rawDtMs;
+      smoothedRenderDt = smoothedRenderDt * 0.72 + frameDt * 0.28;
 
       const tUpdateStart = performance.now();
       if (!pausedRef.current) {
+        if (pointerInputRef.current.active && engine.phase === 'playing') {
+          engine.setPlayerTargetVector(
+            pointerInputRef.current.dx,
+            pointerInputRef.current.dy
+          );
+        }
         accumulator += frameDt;
         let steps = 0;
         while (accumulator >= FIXED_DT && steps < 4) {
@@ -258,19 +261,20 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
       const leaderId = snap ? snap.leaderId : engine.getLeaderId();
       const tRenderStart = performance.now();
-      renderer.render(engine, accumulator, frameDt, leaderId);
+      renderer.render(engine, accumulator, smoothedRenderDt, leaderId);
       const tRenderEnd = performance.now();
       renderMsAccum += tRenderEnd - tRenderStart;
 
       fpsFrames++;
       fpsAccum += rawDtMs;
-      if (fpsAccum >= 500) {
+      if (fpsAccum >= 1000) {
         const avgMs = fpsAccum / fpsFrames;
         const fps = Math.round(1000 / Math.max(1, avgMs));
         const info = renderer.getRenderInfo();
         onFpsUpdateRef.current?.({
           fps,
           frameMs: Number(avgMs.toFixed(1)),
+          maxFrameMs: Number(maxFrameMs.toFixed(1)),
           updateMs: Number((updateMsAccum / fpsFrames).toFixed(1)),
           renderMs: Number((renderMsAccum / fpsFrames).toFixed(1)),
           calls: info.calls,
@@ -278,6 +282,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         });
         fpsFrames = 0;
         fpsAccum = 0;
+        maxFrameMs = 0;
         updateMsAccum = 0;
         renderMsAccum = 0;
       }
@@ -298,7 +303,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     };
   }, [engineRef, rendererRef]);
 
-  // Desktop mouse drag + mobile touch virtual floating joystick
+  // Desktop mouse drag + mobile touch virtual floating joystick (ref-driven, zero React re-renders)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const engine = engineRef.current;
     if (engine.phase !== 'playing') return;
@@ -307,16 +312,18 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
     soundEngine.unlock();
     activePointerIdRef.current = e.pointerId;
-    joyOriginRef.current = { x: e.clientX, y: e.clientY };
+    joyOriginRef.current.x = e.clientX;
+    joyOriginRef.current.y = e.clientY;
+    pointerInputRef.current.active = false;
     e.currentTarget.setPointerCapture(e.pointerId);
 
-    setJoystick({
-      active: true,
-      originX: e.clientX,
-      originY: e.clientY,
-      knobX: e.clientX,
-      knobY: e.clientY,
-    });
+    if (joyRingRef.current) {
+      joyRingRef.current.style.opacity = '1';
+      joyRingRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1)`;
+    }
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = `translate3d(${JOY_RADIUS}px, ${JOY_RADIUS}px, 0) translate(-50%, -50%)`;
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -329,21 +336,27 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const clamped = Math.min(JOY_RADIUS, dist);
     const ang = Math.atan2(dy, dx);
 
-    setJoystick((prev) => ({
-      ...prev,
-      knobX: joyOriginRef.current.x + Math.cos(ang) * clamped,
-      knobY: joyOriginRef.current.y + Math.sin(ang) * clamped,
-    }));
+    if (joyKnobRef.current) {
+      const kx = JOY_RADIUS + Math.cos(ang) * clamped;
+      const ky = JOY_RADIUS + Math.sin(ang) * clamped;
+      joyKnobRef.current.style.transform = `translate3d(${kx}px, ${ky}px, 0) translate(-50%, -50%)`;
+    }
 
     if (dist > JOYSTICK_DEADZONE_PX) {
-      engine.setPlayerTargetVector(dx, dy);
+      pointerInputRef.current.active = true;
+      pointerInputRef.current.dx = dx;
+      pointerInputRef.current.dy = dy;
     }
   };
 
   const endPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (activePointerIdRef.current !== e.pointerId) return;
     activePointerIdRef.current = null;
-    setJoystick((prev) => ({ ...prev, active: false }));
+    pointerInputRef.current.active = false;
+    if (joyRingRef.current) {
+      joyRingRef.current.style.opacity = '0';
+      joyRingRef.current.style.transform = `translate3d(${joyOriginRef.current.x}px, ${joyOriginRef.current.y}px, 0) translate(-50%, -50%) scale(0.9)`;
+    }
     engineRef.current.clearPlayerControl();
   };
 
@@ -358,23 +371,21 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       <div ref={containerRef} className="w-full h-full touch-none select-none" />
 
       <div
-        className={`fixed z-25 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-500/35 bg-white/45 backdrop-blur-xs shadow-lg transition-all duration-150 ${
-          joystick.active ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
-        }`}
+        ref={joyRingRef}
+        className="fixed top-0 left-0 z-25 pointer-events-none rounded-full border-2 border-slate-500/35 bg-white/45 shadow-lg opacity-0 transition-opacity duration-150"
         style={{
-          left: joystick.originX,
-          top: joystick.originY,
           width: JOY_RADIUS * 2,
           height: JOY_RADIUS * 2,
+          transform: 'translate3d(0px, 0px, 0) translate(-50%, -50%) scale(0.9)',
         }}
       >
         <div
-          className="absolute rounded-full bg-slate-800/75 shadow-md -translate-x-1/2 -translate-y-1/2"
+          ref={joyKnobRef}
+          className="absolute top-0 left-0 rounded-full bg-slate-800/75 shadow-md"
           style={{
-            left: joystick.knobX - joystick.originX + JOY_RADIUS,
-            top: joystick.knobY - joystick.originY + JOY_RADIUS,
             width: 34,
             height: 34,
+            transform: `translate3d(${JOY_RADIUS}px, ${JOY_RADIUS}px, 0) translate(-50%, -50%)`,
           }}
         />
       </div>

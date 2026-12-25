@@ -191,6 +191,7 @@ export function App() {
   const [fpsStats, setFpsStats] = useState<FpsStats>({
     fps: 60,
     frameMs: 16.7,
+    maxFrameMs: 16.7,
     updateMs: 0,
     renderMs: 0,
     calls: 0,
