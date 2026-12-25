@@ -66,6 +66,18 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
   });
   const joyRingRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
+  const containerRectRef = useRef<DOMRect | null>(null);
+  const actionQueueRef = useRef<{
+    dash: boolean;
+    ability: boolean;
+    unlockAudio: boolean;
+    clearControl: boolean;
+  }>({
+    dash: false,
+    ability: false,
+    unlockAudio: false,
+    clearControl: false,
+  });
   const dangerChevronRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -79,15 +91,35 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const el = dangerChevronRef.current;
       if (!el) return;
       if (!state || !state.visible) {
-        el.style.opacity = '0';
+        if (el.style.display !== 'none') {
+          el.style.display = 'none';
+        }
         return;
       }
-      el.style.opacity = '1';
+      if (el.style.display !== 'block') {
+        el.style.display = 'block';
+      }
       el.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) translate(-50%, -50%) rotate(${state.angleDeg}deg)`;
     });
 
-    const handleResize = () => renderer.resize();
-    window.addEventListener('resize', handleResize);
+    const updateContainerRect = () => {
+      containerRectRef.current = container.getBoundingClientRect();
+    };
+    updateContainerRect();
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            updateContainerRect();
+            renderer.resize();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    const handleResize = () => {
+      updateContainerRect();
+      renderer.resize();
+    };
+    window.addEventListener('resize', handleResize, { passive: true });
 
     const heldDirs = new Set<'up' | 'down' | 'left' | 'right'>();
 
@@ -137,45 +169,29 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.ctrlKey || e.metaKey) return;
 
       if (e.code === 'Space' && engine.phase === 'playing') {
         e.preventDefault();
-        soundEngine.unlock();
-        soundFx.unlock();
-        if (engine.triggerPlayerDash()) {
-          soundFx.playDashWhoosh();
-          onHudUpdateRef.current(engine.getHudSnapshot());
-        }
+        actionQueueRef.current.unlockAudio = true;
+        actionQueueRef.current.dash = true;
         return;
       }
-      if (e.code === 'KeyE' && !e.repeat && engine.phase === 'playing') {
+      if (e.code === 'KeyE' && engine.phase === 'playing') {
         e.preventDefault();
-        soundEngine.unlock();
-        soundFx.unlock();
-        const triggered = engine.triggerPlayerAbility();
-        if (triggered === 'thunder_shock') {
-          soundEngine.playThunderShock();
-          soundFx.playShockZap();
-          onHudUpdateRef.current(engine.getHudSnapshot());
-        } else if (triggered === 'glacial_veil') {
-          soundEngine.playGlacialVeil();
-          onHudUpdateRef.current(engine.getHudSnapshot());
-        } else if (triggered === 'sandstorm') {
-          soundEngine.playSandstorm();
-          soundFx.playDashWhoosh(0.28);
-          onHudUpdateRef.current(engine.getHudSnapshot());
-        }
+        actionQueueRef.current.unlockAudio = true;
+        actionQueueRef.current.ability = true;
         return;
       }
       const dir = resolveControlDir(e);
       if (dir) {
         e.preventDefault();
-        soundEngine.unlock();
+        actionQueueRef.current.unlockAudio = true;
+        actionQueueRef.current.clearControl = false;
         heldDirs.add(dir);
-        updateKeyboardSteering();
       }
     };
 
@@ -183,19 +199,20 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const dir = resolveControlDir(e);
-      if (dir && heldDirs.delete(dir)) {
-        updateKeyboardSteering();
+      if (dir && heldDirs.delete(dir) && heldDirs.size === 0) {
+        actionQueueRef.current.clearControl = true;
       }
     };
 
     const handleBlur = () => {
       heldDirs.clear();
-      engine.clearPlayerControl();
+      pointerInputRef.current.active = false;
+      actionQueueRef.current.clearControl = true;
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', handleBlur);
+    window.addEventListener('keyup', handleKeyUp, { passive: true });
+    window.addEventListener('blur', handleBlur, { passive: true });
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -235,12 +252,42 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       renderer.recordFrameTime(rawDtMs);
 
       const tUpdateStart = performance.now();
+      const aq = actionQueueRef.current;
+      if (aq.unlockAudio) {
+        aq.unlockAudio = false;
+        soundEngine.unlock();
+        soundFx.unlock();
+      }
       if (!pausedRef.current) {
-        if (pointerInputRef.current.active && engine.phase === 'playing') {
+        if (aq.dash) {
+          aq.dash = false;
+          if (engine.triggerPlayerDash()) {
+            soundFx.playDashWhoosh();
+          }
+        }
+        if (aq.ability) {
+          aq.ability = false;
+          const triggered = engine.triggerPlayerAbility();
+          if (triggered === 'thunder_shock') {
+            soundEngine.playThunderShock();
+            soundFx.playShockZap();
+          } else if (triggered === 'glacial_veil') {
+            soundEngine.playGlacialVeil();
+          } else if (triggered === 'sandstorm') {
+            soundEngine.playSandstorm();
+            soundFx.playDashWhoosh(0.28);
+          }
+        }
+        if (heldDirs.size > 0) {
+          updateKeyboardSteering();
+        } else if (pointerInputRef.current.active && engine.phase === 'playing') {
           engine.setPlayerTargetVector(
             pointerInputRef.current.dx,
             pointerInputRef.current.dy
           );
+        } else if (aq.clearControl) {
+          aq.clearControl = false;
+          engine.clearPlayerControl();
         }
         accumulator += frameDt;
         let steps = 0;
@@ -345,6 +392,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
     return () => {
       cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
@@ -362,16 +410,17 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerIdRef.current !== null) return;
 
-    soundEngine.unlock();
     activePointerIdRef.current = e.pointerId;
     joyOriginRef.current.x = e.clientX;
     joyOriginRef.current.y = e.clientY;
     pointerInputRef.current.active = false;
+    actionQueueRef.current.unlockAudio = true;
+    actionQueueRef.current.clearControl = false;
     e.currentTarget.setPointerCapture(e.pointerId);
 
     if (joyRingRef.current) {
-      joyRingRef.current.style.opacity = '1';
-      joyRingRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1)`;
+      joyRingRef.current.style.display = 'block';
+      joyRingRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
     }
     if (joyKnobRef.current) {
       joyKnobRef.current.style.transform = `translate3d(${JOY_RADIUS}px, ${JOY_RADIUS}px, 0) translate(-50%, -50%)`;
@@ -405,11 +454,10 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     if (activePointerIdRef.current !== e.pointerId) return;
     activePointerIdRef.current = null;
     pointerInputRef.current.active = false;
+    actionQueueRef.current.clearControl = true;
     if (joyRingRef.current) {
-      joyRingRef.current.style.opacity = '0';
-      joyRingRef.current.style.transform = `translate3d(${joyOriginRef.current.x}px, ${joyOriginRef.current.y}px, 0) translate(-50%, -50%) scale(0.9)`;
+      joyRingRef.current.style.display = 'none';
     }
-    engineRef.current.clearPlayerControl();
   };
 
   return (
@@ -424,11 +472,13 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
       <div
         ref={joyRingRef}
-        className="fixed top-0 left-0 z-25 pointer-events-none rounded-full border-2 border-slate-500/35 bg-white/45 shadow-lg opacity-0 transition-opacity duration-150"
+        className="fixed top-0 left-0 z-25 pointer-events-none rounded-full border-2 border-slate-500/35 bg-white/45 shadow-lg"
         style={{
+          display: 'none',
           width: JOY_RADIUS * 2,
           height: JOY_RADIUS * 2,
-          transform: 'translate3d(0px, 0px, 0) translate(-50%, -50%) scale(0.9)',
+          contain: 'layout style',
+          willChange: 'transform',
         }}
       >
         <div
@@ -438,6 +488,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
             width: 34,
             height: 34,
             transform: `translate3d(${JOY_RADIUS}px, ${JOY_RADIUS}px, 0) translate(-50%, -50%)`,
+            willChange: 'transform',
           }}
         />
       </div>
@@ -445,7 +496,12 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       <div
         ref={dangerChevronRef}
         aria-hidden="true"
-        className="fixed top-0 left-0 z-25 pointer-events-none opacity-0 transition-opacity duration-100"
+        className="fixed top-0 left-0 z-25 pointer-events-none"
+        style={{
+          display: 'none',
+          contain: 'layout style',
+          willChange: 'transform',
+        }}
       >
         <svg
           width="32"

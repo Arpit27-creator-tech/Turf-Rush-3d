@@ -34,7 +34,7 @@ export const DeathOverlay: React.FC<DeathOverlayProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-xs">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-900/80 md:bg-slate-900/35 md:backdrop-blur-xs">
       <div className="paper-card w-full max-w-sm rounded-3xl p-6 sm:p-8 text-center">
         <div className="mb-5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-extrabold uppercase tracking-wider mb-2">

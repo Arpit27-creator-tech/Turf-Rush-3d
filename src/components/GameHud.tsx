@@ -140,7 +140,17 @@ export const GameHud: React.FC<GameHudProps> = ({
     hud.survivalTime <= 6;
 
   useEffect(() => {
+    if (hintDismissedByInput) return;
+    let pendingRaf = 0;
+    const scheduleDismiss = () => {
+      if (pendingRaf) return;
+      pendingRaf = requestAnimationFrame(() => {
+        pendingRaf = 0;
+        setHintDismissedByInput(true);
+      });
+    };
     const dismissOnSteer = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (
         e.code === 'KeyW' ||
         e.code === 'KeyA' ||
@@ -150,44 +160,71 @@ export const GameHud: React.FC<GameHudProps> = ({
         e.code === 'KeyQ' ||
         e.code.startsWith('Arrow')
       ) {
-        setHintDismissedByInput(true);
+        scheduleDismiss();
       }
     };
-    const dismissOnDrag = () => setHintDismissedByInput(true);
-    window.addEventListener('keydown', dismissOnSteer);
-    window.addEventListener('touchmove', dismissOnDrag, { passive: true, once: true });
+    window.addEventListener('keydown', dismissOnSteer, { passive: true });
+    window.addEventListener('touchmove', scheduleDismiss, { passive: true, once: true });
     return () => {
+      if (pendingRaf) cancelAnimationFrame(pendingRaf);
       window.removeEventListener('keydown', dismissOnSteer);
-      window.removeEventListener('touchmove', dismissOnDrag);
+      window.removeEventListener('touchmove', scheduleDismiss);
     };
-  }, []);
+  }, [hintDismissedByInput]);
 
   useEffect(() => {
+    let dashRaf = 0;
+    let abilityRaf = 0;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.ctrlKey || e.metaKey) return;
       if (e.code === 'Space') {
-        setDashKeyPressed(true);
+        if (!dashRaf) {
+          dashRaf = requestAnimationFrame(() => {
+            dashRaf = 0;
+            setDashKeyPressed(true);
+          });
+        }
       } else if (e.code === 'KeyE') {
-        setAbilityKeyPressed(true);
+        if (!abilityRaf) {
+          abilityRaf = requestAnimationFrame(() => {
+            abilityRaf = 0;
+            setAbilityKeyPressed(true);
+          });
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
-        setDashKeyPressed(false);
+        if (!dashRaf) {
+          dashRaf = requestAnimationFrame(() => {
+            dashRaf = 0;
+            setDashKeyPressed(false);
+          });
+        }
       } else if (e.code === 'KeyE') {
-        setAbilityKeyPressed(false);
+        if (!abilityRaf) {
+          abilityRaf = requestAnimationFrame(() => {
+            abilityRaf = 0;
+            setAbilityKeyPressed(false);
+          });
+        }
       }
     };
     const onBlur = () => {
-      setDashKeyPressed(false);
-      setAbilityKeyPressed(false);
+      requestAnimationFrame(() => {
+        setDashKeyPressed(false);
+        setAbilityKeyPressed(false);
+      });
     };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKeyDown, { passive: true });
+    window.addEventListener('keyup', onKeyUp, { passive: true });
+    window.addEventListener('blur', onBlur, { passive: true });
     return () => {
+      if (dashRaf) cancelAnimationFrame(dashRaf);
+      if (abilityRaf) cancelAnimationFrame(abilityRaf);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

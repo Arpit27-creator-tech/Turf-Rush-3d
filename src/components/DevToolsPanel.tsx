@@ -63,7 +63,7 @@ export const DevToolsPanel: React.FC<DevToolsPanelProps> = ({
 
   if (!expanded) {
     return (
-      <div className="fixed bottom-3 right-3 z-50">
+      <div className="fixed bottom-24 right-2 sm:bottom-3 sm:right-3 z-50">
         <button
           type="button"
           onClick={() => {

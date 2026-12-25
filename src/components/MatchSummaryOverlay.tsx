@@ -185,7 +185,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-30 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs ${
+      className={`fixed inset-0 z-30 flex items-center justify-center bg-slate-900/80 md:bg-slate-900/45 md:backdrop-blur-xs ${
         isCompactMobile ? 'p-2' : 'p-4'
       }`}
     >
