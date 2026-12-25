@@ -944,6 +944,10 @@ export class PaperEngine {
     return this.comboCount;
   }
 
+  getComboTimer(): number {
+    return this.comboTimer;
+  }
+
   triggerPlayerDash(): boolean {
     const p = this.playerEntity;
     if (!p || !p.alive || this.phase !== 'playing') return false;

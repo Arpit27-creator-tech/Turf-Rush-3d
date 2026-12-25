@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { subscribeLiveHudTimers } from '../utils/liveHudBridge';
 
 export type MedallionVariant = 'dash' | 'shock' | 'veil' | 'sandstorm';
 
@@ -262,6 +263,61 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
   const clampedFrac = Math.max(0, Math.min(1, progressPct / 100));
   const strokeDashoffset = RING_CIRCUMFERENCE * (1 - clampedFrac);
 
+  const ringCircleRef = useRef<SVGCircleElement | null>(null);
+  const countdownTextRef = useRef<HTMLSpanElement | null>(null);
+  const microLabelRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    let lastCountdownText = '';
+    let lastMicroText = '';
+    let lastOffsetFixed = '';
+
+    return subscribeLiveHudTimers((snap) => {
+      let pct = 100;
+      let rem = 0;
+      let isActive = false;
+      if (variant === 'dash') {
+        pct = snap.dashProgressPct;
+        isActive = snap.dashActiveSec > 0;
+        rem = isActive ? snap.dashActiveSec : snap.dashCooldownSec;
+      } else if (variant === 'shock') {
+        pct = snap.shockProgressPct;
+        rem = snap.shockCooldownSec;
+      } else if (variant === 'veil') {
+        pct = snap.veilProgressPct;
+        isActive = snap.veilSec > 0;
+        rem = isActive ? snap.veilSec : snap.veilCooldownSec;
+      } else {
+        pct = snap.sandstormProgressPct;
+        isActive = snap.sandstormSec > 0;
+        rem = isActive ? snap.sandstormSec : snap.sandstormCooldownSec;
+      }
+
+      const frac = Math.max(0, Math.min(1, pct / 100));
+      const offsetStr = (RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
+      if (ringCircleRef.current && offsetStr !== lastOffsetFixed) {
+        lastOffsetFixed = offsetStr;
+        ringCircleRef.current.style.strokeDashoffset = offsetStr;
+      }
+
+      if (countdownTextRef.current) {
+        const nextText = rem.toFixed(1);
+        if (nextText !== lastCountdownText) {
+          lastCountdownText = nextText;
+          countdownTextRef.current.textContent = nextText;
+        }
+      }
+
+      if (microLabelRef.current) {
+        const nextMicro = isActive ? `${rem.toFixed(1)}s` : label;
+        if (nextMicro !== lastMicroText) {
+          lastMicroText = nextMicro;
+          microLabelRef.current.textContent = nextMicro;
+        }
+      }
+    });
+  }, [variant, label]);
+
   const borderColor = active || ready ? theme.borderReady : theme.borderCooldown;
   const bevelShadow = pressed
     ? '0 2px 0 rgba(2, 6, 23, 0.88)'
@@ -315,6 +371,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
             </linearGradient>
           </defs>
           <circle
+            ref={ringCircleRef}
             cx="36"
             cy="36"
             r={RING_RADIUS}
@@ -323,6 +380,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
             strokeWidth="3.2"
           />
           <circle
+            ref={ringCircleRef}
             cx="36"
             cy="36"
             r={RING_RADIUS}
@@ -353,6 +411,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
         {/* Bold centered countdown during recharge (or active timer readout) */}
         {recharging && (
           <span
+            ref={countdownTextRef}
             className="arcade-medallion-countdown font-tabular pointer-events-none absolute inset-0 flex items-center justify-center pb-1.5 text-[17px] font-black tracking-tight text-white drop-shadow-[0_2px_6px_rgba(2,6,23,0.95)]"
           >
             {remainingSeconds.toFixed(1)}
@@ -361,6 +420,7 @@ export const ArcadeActionMedallion: React.FC<ArcadeActionMedallionProps> = ({
 
         {/* Micro label nestled cleanly inside lower rim */}
         <span
+          ref={microLabelRef}
           className={`arcade-medallion-label pointer-events-none absolute bottom-[5px] left-1/2 -translate-x-1/2 font-black uppercase drop-shadow-[0_1px_2px_rgba(2,6,23,0.9)] whitespace-nowrap ${
             label.length > 6 ? 'text-[7px] tracking-[0.04em]' : 'text-[8.5px] tracking-[0.12em]'
           }`}

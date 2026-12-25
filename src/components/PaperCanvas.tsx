@@ -5,6 +5,7 @@ import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } fr
 import type { QualityTier } from '../engine/QualityManager';
 import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
 import { getActiveFpsLimit } from '../utils/fpsLimit';
+import { publishLiveHudTimers } from '../utils/liveHudBridge';
 
 export interface FpsStats {
   fps: number;
@@ -321,6 +322,10 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const frameUpdateMs = tUpdateEnd - tUpdateStart;
       updateMsAccum += frameUpdateMs;
 
+      if (engine.phase === 'playing') {
+        publishLiveHudTimers(engine);
+      }
+
       hudTimer += pausedRef.current ? 0 : frameDt;
       const phaseChanged = engine.phase !== lastPhase;
       let snap: PaperHudSnapshot | null = null;
@@ -330,7 +335,8 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         hudTimer = 0;
         lastPhase = engine.phase;
         snap = engine.getHudSnapshot();
-        const sig = `${snap.phase}|${snap.playerPercent.toFixed(1)}|${snap.roundKills}|${snap.coinsEarnedRun}|${snap.comboCount}|${snap.leaderId}|${snap.activePowerUps.dash.toFixed(1)}|${snap.activePowerUps.dashCooldown.toFixed(1)}|${snap.activePowerUps.shockCooldown.toFixed(1)}|${snap.activePowerUps.veil.toFixed(1)}|${snap.activePowerUps.sandstorm.toFixed(1)}|${snap.leaderboard[0]?.percent.toFixed(1) ?? ''}`;
+        const ap = snap.activePowerUps;
+        const sig = `${snap.phase}|${snap.playerPercent.toFixed(1)}|${snap.roundKills}|${snap.coinsEarnedRun}|${snap.comboCount}|${snap.comboTimer > 0 ? 1 : 0}|${snap.leaderId}|${ap.speed > 0 ? 1 : 0}|${ap.shield > 0 ? 1 : 0}|${ap.magnet > 0 ? 1 : 0}|${ap.freeze > 0 ? 1 : 0}|${ap.dash > 0 ? 1 : 0}|${ap.dashCooldown > 0 ? 1 : 0}|${ap.shockCooldown > 0 ? 1 : 0}|${ap.veil > 0 ? 1 : 0}|${ap.veilCooldown > 0 ? 1 : 0}|${ap.sandstorm > 0 ? 1 : 0}|${ap.sandstormCooldown > 0 ? 1 : 0}|${snap.leaderboard[0]?.percent.toFixed(1) ?? ''}`;
         if (phaseChanged || sig !== lastHudSignature) {
           lastHudSignature = sig;
           onHudUpdateRef.current(snap);

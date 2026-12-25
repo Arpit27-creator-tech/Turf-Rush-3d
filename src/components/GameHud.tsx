@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Coins,
   Crown,
@@ -31,6 +31,7 @@ import { POWERUP_CATALOG } from '../game/powerups';
 import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
 import type { FpsStats } from './PaperCanvas';
 import { useIsCompactMobile, useIsPortraitMobile, useTouchDevice } from '../hooks/useTouchDevice';
+import { subscribeLiveHudTimers } from '../utils/liveHudBridge';
 import { ArcadeActionMedallion } from './ArcadeActionMedallion';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
 import { Minimap } from './Minimap';
@@ -127,6 +128,62 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [dashKeyPressed, setDashKeyPressed] = useState(false);
   const [abilityKeyPressed, setAbilityKeyPressed] = useState(false);
   const [hintDismissedByInput, setHintDismissedByInput] = useState(false);
+
+  const comboBarRef = useRef<HTMLDivElement | null>(null);
+  const speedTextRef = useRef<HTMLSpanElement | null>(null);
+  const speedBarRef = useRef<HTMLDivElement | null>(null);
+  const shieldTextRef = useRef<HTMLSpanElement | null>(null);
+  const shieldBarRef = useRef<HTMLDivElement | null>(null);
+  const veilTextRef = useRef<HTMLSpanElement | null>(null);
+  const veilBarRef = useRef<HTMLDivElement | null>(null);
+  const sandstormTextRef = useRef<HTMLSpanElement | null>(null);
+  const sandstormBarRef = useRef<HTMLDivElement | null>(null);
+  const magnetTextRef = useRef<HTMLSpanElement | null>(null);
+  const magnetBarRef = useRef<HTMLDivElement | null>(null);
+  const freezeTextRef = useRef<HTMLSpanElement | null>(null);
+  const freezeBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const lastText = {
+      speed: '',
+      shield: '',
+      veil: '',
+      sandstorm: '',
+      magnet: '',
+      freeze: '',
+    };
+
+    const syncBarAndText = (
+      textEl: HTMLSpanElement | null,
+      barEl: HTMLDivElement | null,
+      sec: number,
+      frac: number,
+      key: keyof typeof lastText
+    ) => {
+      if (textEl) {
+        const next = `${sec.toFixed(1)}s`;
+        if (next !== lastText[key]) {
+          lastText[key] = next;
+          textEl.textContent = next;
+        }
+      }
+      if (barEl) {
+        barEl.style.transform = `scaleX(${frac.toFixed(3)})`;
+      }
+    };
+
+    return subscribeLiveHudTimers((snap) => {
+      if (comboBarRef.current) {
+        comboBarRef.current.style.transform = `scaleX(${snap.comboFrac.toFixed(3)})`;
+      }
+      syncBarAndText(speedTextRef.current, speedBarRef.current, snap.speedSec, snap.speedFrac, 'speed');
+      syncBarAndText(shieldTextRef.current, shieldBarRef.current, snap.shieldSec, snap.shieldFrac, 'shield');
+      syncBarAndText(veilTextRef.current, veilBarRef.current, snap.veilSec, snap.veilFrac, 'veil');
+      syncBarAndText(sandstormTextRef.current, sandstormBarRef.current, snap.sandstormSec, snap.sandstormFrac, 'sandstorm');
+      syncBarAndText(magnetTextRef.current, magnetBarRef.current, snap.magnetSec, snap.magnetFrac, 'magnet');
+      syncBarAndText(freezeTextRef.current, freezeBarRef.current, snap.freezeSec, snap.freezeFrac, 'freeze');
+    });
+  }, []);
 
   const showControlHint =
     !hintDismissedByInput &&
@@ -521,9 +578,10 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
               <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-75"
+                  ref={comboBarRef}
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
                   style={{
-                    width: `${Math.min(100, (hud.comboTimer / COMBO_DECAY_DURATION) * 100)}%`,
+                    transform: `scaleX(${Math.min(1, hud.comboTimer / COMBO_DECAY_DURATION)})`,
                   }}
                 />
               </div>
@@ -538,15 +596,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>SPEED +40%</span>
-                    <span className="font-tabular text-amber-300">
+                    <span ref={speedTextRef} className="font-tabular text-amber-300">
                       {hud.activePowerUps.speed.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-amber-400 rounded-full transition-all duration-75"
+                      ref={speedBarRef}
+                      className="h-full w-full origin-left bg-amber-400 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.speed / POWERUP_CATALOG.speed.duration) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.speed / POWERUP_CATALOG.speed.duration})`,
                       }}
                     />
                   </div>
@@ -560,15 +619,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>SHIELD</span>
-                    <span className="font-tabular text-cyan-300">
+                    <span ref={shieldTextRef} className="font-tabular text-cyan-300">
                       {hud.activePowerUps.shield.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-cyan-400 rounded-full transition-all duration-75"
+                      ref={shieldBarRef}
+                      className="h-full w-full origin-left bg-cyan-400 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.shield / POWERUP_CATALOG.shield.duration) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.shield / POWERUP_CATALOG.shield.duration})`,
                       }}
                     />
                   </div>
@@ -582,15 +642,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>GLACIAL VEIL +15%</span>
-                    <span className="font-tabular text-sky-200">
+                    <span ref={veilTextRef} className="font-tabular text-sky-200">
                       {hud.activePowerUps.veil.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-sky-300 rounded-full transition-all duration-75"
+                      ref={veilBarRef}
+                      className="h-full w-full origin-left bg-sky-300 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.veil / YETI_VEIL_DURATION) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.veil / YETI_VEIL_DURATION})`,
                       }}
                     />
                   </div>
@@ -604,15 +665,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>SANDSTORM +20%</span>
-                    <span className="font-tabular text-amber-200">
+                    <span ref={sandstormTextRef} className="font-tabular text-amber-200">
                       {hud.activePowerUps.sandstorm.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-amber-400 rounded-full transition-all duration-75"
+                      ref={sandstormBarRef}
+                      className="h-full w-full origin-left bg-amber-400 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.sandstorm / DUNE_SANDSTORM_DURATION) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.sandstorm / DUNE_SANDSTORM_DURATION})`,
                       }}
                     />
                   </div>
@@ -626,15 +688,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>MAGNET 2X</span>
-                    <span className="font-tabular text-purple-300">
+                    <span ref={magnetTextRef} className="font-tabular text-purple-300">
                       {hud.activePowerUps.magnet.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-purple-400 rounded-full transition-all duration-75"
+                      ref={magnetBarRef}
+                      className="h-full w-full origin-left bg-purple-400 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.magnet / POWERUP_CATALOG.magnet.duration) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.magnet / POWERUP_CATALOG.magnet.duration})`,
                       }}
                     />
                   </div>
@@ -648,15 +711,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex-1">
                   <div className="flex justify-between text-[10px] font-extrabold text-white">
                     <span>FROST PULSE</span>
-                    <span className="font-tabular text-sky-300">
+                    <span ref={freezeTextRef} className="font-tabular text-sky-300">
                       {hud.activePowerUps.freeze.toFixed(1)}s
                     </span>
                   </div>
                   <div className="h-1 rounded-full bg-white/15 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-sky-400 rounded-full transition-all duration-75"
+                      ref={freezeBarRef}
+                      className="h-full w-full origin-left bg-sky-400 rounded-full"
                       style={{
-                        width: `${(hud.activePowerUps.freeze / POWERUP_CATALOG.freeze.duration) * 100}%`,
+                        transform: `scaleX(${hud.activePowerUps.freeze / POWERUP_CATALOG.freeze.duration})`,
                       }}
                     />
                   </div>
