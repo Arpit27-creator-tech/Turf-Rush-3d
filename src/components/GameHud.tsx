@@ -29,6 +29,7 @@ import {
 } from '../game/PaperEngine';
 import { POWERUP_CATALOG } from '../game/powerups';
 import type { CapturePopupSpawn } from '../renderer/PaperRenderer';
+import type { FpsStats } from './PaperCanvas';
 import { useIsCompactMobile, useIsPortraitMobile, useTouchDevice } from '../hooks/useTouchDevice';
 import { ArcadeActionMedallion } from './ArcadeActionMedallion';
 import { CharacterSilhouettePreview } from './CharacterSilhouettePreview';
@@ -54,6 +55,7 @@ interface GameHudProps {
   onTriggerAbility: () => void;
   killBanners: KillBannerItem[];
   capturePopups: CapturePopupSpawn[];
+  fpsStats?: FpsStats;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -70,6 +72,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTriggerAbility,
   killBanners,
   capturePopups,
+  fpsStats,
 }) => {
   const goalPct = hud.level.targetCapturePercent;
   const stageProgress = Math.min(100, (hud.playerPercent / goalPct) * 100);
@@ -653,9 +656,29 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {/* Top-right: Settings & Sound Mute icon buttons above compact Leaderboard */}
+        {/* Top-right: FPS badge, Sound Mute & Settings above compact Leaderboard */}
         <div className="flex flex-col items-end gap-1 sm:gap-2 shrink-0 min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            {fpsStats && (
+              <div
+                aria-label="Frame rate"
+                className={`hud-glass rounded-full font-tabular font-extrabold flex items-center gap-1 ${
+                  isCompactMobile || isPortraitMobile
+                    ? 'px-2 py-1 text-[9px]'
+                    : 'px-2.5 py-1 text-[10px]'
+                } ${
+                  fpsStats.fps >= 52
+                    ? 'text-emerald-300'
+                    : fpsStats.fps >= 38
+                      ? 'text-amber-300'
+                      : 'text-rose-400'
+                }`}
+              >
+                <span>{fpsStats.fps} FPS</span>
+                <span className="text-white/35">|</span>
+                <span className="text-slate-200">{fpsStats.frameMs}ms</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={onToggleMute}

@@ -9,6 +9,8 @@ export interface CountryArenaBuildParams {
   borderGlowMat: THREE.Material;
   borderLineMat: THREE.LineBasicMaterial;
   dropMat: THREE.Material;
+  beachMat: THREE.Material;
+  foamMat: THREE.Material;
   cyberTrimMat: THREE.Material;
   cyberLowerMat: THREE.Material;
   pylonBaseMat: THREE.Material;
@@ -125,6 +127,8 @@ export function buildCountryArenaMeshes(
     borderGlowMat,
     borderLineMat,
     dropMat,
+    beachMat,
+    foamMat,
     cyberTrimMat,
     cyberLowerMat,
     pylonBaseMat,
@@ -227,14 +231,25 @@ export function buildCountryArenaMeshes(
   tUvAttr.needsUpdate = true;
   disposableGeometries.push(territoryGeo);
 
-  // 3. Soft silhouette drop shadow underneath the country island
+  // 3. Soft ambient-occlusion shadow + sandy wet beach + pulsing sea foam around island perimeter
   const dropGeo = new THREE.ShapeGeometry(shape);
   dropGeo.rotateX(-Math.PI / 2);
   const dropMesh = new THREE.Mesh(dropGeo, dropMat);
-  dropMesh.position.y = -1.78;
-  dropMesh.scale.set(1.035, 1, 1.035);
+  dropMesh.position.y = -1.76;
+  dropMesh.scale.set(1.038, 1, 1.038);
   arenaGroup.add(dropMesh);
   disposableGeometries.push(dropGeo);
+
+  const beachGeo = buildPerimeterRibbonGeo(verts, normals, 0.72, 4.6, -1.68, -1.96);
+  const beachMesh = new THREE.Mesh(beachGeo, beachMat);
+  beachMesh.receiveShadow = true;
+  arenaGroup.add(beachMesh);
+  disposableGeometries.push(beachGeo);
+
+  const foamGeo = buildPerimeterRibbonGeo(verts, normals, 4.2, 5.7, -1.94, -2.0);
+  const foamMesh = new THREE.Mesh(foamGeo, foamMat);
+  arenaGroup.add(foamMesh);
+  disposableGeometries.push(foamGeo);
 
   // 4. Cyber Grid perimeter depth, trim & arc-length-sampled coastal pylons
   const cyberDepthGeo = new THREE.ShapeGeometry(shape);

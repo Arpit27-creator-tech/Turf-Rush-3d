@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../game/biomes';
-import type { GraphicsQuality } from '../game/cosmetics';
+import type { EffectiveQuality } from '../utils/devicePerf';
 import type { ArenaPolygonData } from '../game/polygonGeometry';
+import { createOceanWaterMaterial, type OceanWaterUniforms } from './waterShader';
 
 interface DriftingItem {
   angle: number;
@@ -22,6 +23,40 @@ interface RisingMote {
   speed: number;
   phase: number;
   scale: number;
+}
+
+function createSunbeamTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(254, 249, 195, 0.0)');
+  grad.addColorStop(0.2, 'rgba(254, 249, 195, 0.85)');
+  grad.addColorStop(0.65, 'rgba(254, 249, 195, 0.45)');
+  grad.addColorStop(1, 'rgba(254, 249, 195, 0.0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soften horizontal edges so beam shafts have zero hard borders
+  ctx.globalCompositeOperation = 'destination-in';
+  const hGrad = ctx.createLinearGradient(0, 0, w, 0);
+  hGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  hGrad.addColorStop(0.28, 'rgba(255,255,255,1)');
+  hGrad.addColorStop(0.72, 'rgba(255,255,255,1)');
+  hGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createRadialBackdropTexture(
@@ -102,7 +137,7 @@ export class BiomeAtmosphereManager {
 
   private activeBiomeId: BiomeId = 'grass';
   private activeMaxRadius = 100;
-  private quality: GraphicsQuality = 'high';
+  private quality: EffectiveQuality = 'high';
 
   private driftingMesh: THREE.InstancedMesh | null = null;
   private driftingItems: DriftingItem[] = [];
@@ -110,10 +145,12 @@ export class BiomeAtmosphereManager {
   private risingMesh: THREE.InstancedMesh | null = null;
   private risingMotes: RisingMote[] = [];
   private cyberGridMat: THREE.MeshBasicMaterial | null = null;
+  private oceanUniforms: OceanWaterUniforms | null = null;
+  private sunbeams: Array<{ mesh: THREE.Mesh; baseX: number; phase: number }> = [];
 
   private readonly dummy = new THREE.Object3D();
 
-  rebuild(biomeId: BiomeId, polygon: ArenaPolygonData, quality: GraphicsQuality): void {
+  rebuild(biomeId: BiomeId, polygon: ArenaPolygonData, quality: EffectiveQuality): void {
     this.disposeCurrent();
     this.activeBiomeId = biomeId;
     this.activeMaxRadius = Math.max(40, polygon.maxRadius);
@@ -123,29 +160,62 @@ export class BiomeAtmosphereManager {
     const planeSize = Math.max(420, rOuter * 6.5);
 
     if (biomeId === 'grass') {
-      // Gentle sunlit water/sky backdrop beneath the island
-      const bgTex = createRadialBackdropTexture(
-        'rgba(186, 230, 253, 0.52)',
-        'rgba(125, 211, 252, 0.24)',
-        'rgba(167, 232, 216, 0.0)'
-      );
-      const bgGeo = new THREE.PlaneGeometry(planeSize, planeSize);
-      const bgMat = new THREE.MeshBasicMaterial({
-        map: bgTex,
-        transparent: true,
-        depthWrite: false,
-      });
-      const bgMesh = new THREE.Mesh(bgGeo, bgMat);
-      bgMesh.rotation.x = -Math.PI / 2;
-      bgMesh.position.y = -13.5;
-      this.group.add(bgMesh);
-      this.geometries.push(bgGeo);
-      this.materials.push(bgMat);
-      this.textures.push(bgTex);
+      if (quality === 'low') {
+        // Fast flat ocean plane on Low mobile tier (zero shader overhead)
+        const waterGeo = new THREE.PlaneGeometry(planeSize, planeSize);
+        const waterMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
+        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        waterMesh.rotation.x = -Math.PI / 2;
+        waterMesh.position.y = -2.05;
+        this.group.add(waterMesh);
+        this.geometries.push(waterGeo);
+        this.materials.push(waterMat);
+      } else {
+        // Animated coastal ocean shader with depth gradient, wave normals & shoreline foam
+        const waterGeo = new THREE.PlaneGeometry(planeSize, planeSize);
+        const { material: waterMat, uniforms: waterUniforms } = createOceanWaterMaterial(rOuter);
+        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        waterMesh.rotation.x = -Math.PI / 2;
+        waterMesh.position.y = -2.05;
+        this.oceanUniforms = waterUniforms;
+        this.group.add(waterMesh);
+        this.geometries.push(waterGeo);
+        this.materials.push(waterMat);
+      }
+
+      // Lightweight volumetric sunbeam shafts drifting slowly across top-left coastline
+      if (quality === 'high') {
+        const beamTex = createSunbeamTexture();
+        const beamGeo = new THREE.PlaneGeometry(18, 68);
+        const beamMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: 0xfef9c3,
+          transparent: true,
+          opacity: 0.085,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        this.textures.push(beamTex);
+        this.geometries.push(beamGeo);
+        this.materials.push(beamMat);
+
+        const beamCount = 4;
+        for (let i = 0; i < beamCount; i++) {
+          const beam = new THREE.Mesh(beamGeo, beamMat);
+          const baseX = -rOuter * 0.85 + i * 16;
+          beam.position.set(baseX, 14, -rOuter * 0.55 + i * 8);
+          beam.rotation.set(0.32, 0.28, -0.48);
+          beam.renderOrder = 8;
+          this.group.add(beam);
+          this.sunbeams.push({ mesh: beam, baseX, phase: i * 1.4 });
+        }
+      }
 
       // Stylized low-poly drifting clouds strictly outside the country polygon
-      const cloudCount = quality === 'high' ? 8 : 4;
-      const cloudGeo = new THREE.IcosahedronGeometry(3.8, 0);
+      const cloudCount = quality === 'high' ? 8 : quality === 'medium' ? 4 : 0;
+      if (cloudCount > 0) {
+        const cloudGeo = new THREE.IcosahedronGeometry(3.8, 0);
       const cloudMat = new THREE.MeshLambertMaterial({
         color: 0xffffff,
         transparent: true,
@@ -175,6 +245,7 @@ export class BiomeAtmosphereManager {
       this.group.add(mainClouds, sidePuffs);
       this.geometries.push(cloudGeo);
       this.materials.push(cloudMat);
+      }
     } else if (biomeId === 'ice') {
       // Deep glacial ocean halo beneath the Frost island
       const iceBgTex = createRadialBackdropTexture(
@@ -324,10 +395,10 @@ export class BiomeAtmosphereManager {
     this.update(0, 0);
   }
 
-  setQuality(quality: GraphicsQuality): void {
+  setQuality(quality: EffectiveQuality): void {
     if (this.quality === quality) return;
     this.quality = quality;
-    this.group.visible = quality === 'high' || this.activeBiomeId !== 'volcanic';
+    this.group.visible = quality !== 'low' || this.activeBiomeId === 'grass';
   }
 
   update(dt: number, elapsed: number): void {
@@ -367,6 +438,15 @@ export class BiomeAtmosphereManager {
       }
     }
 
+    if (this.oceanUniforms) {
+      this.oceanUniforms.uTime.value = elapsed;
+    }
+
+    for (let i = 0; i < this.sunbeams.length; i++) {
+      const b = this.sunbeams[i];
+      b.mesh.position.x = b.baseX + Math.sin(elapsed * 0.22 + b.phase) * 3.5;
+    }
+
     if (this.cyberGridMat) {
       this.cyberGridMat.opacity = 0.28 + 0.12 * Math.sin(elapsed * 2.1);
     }
@@ -398,6 +478,8 @@ export class BiomeAtmosphereManager {
     this.cloudPuffMesh = null;
     this.risingMesh = null;
     this.cyberGridMat = null;
+    this.oceanUniforms = null;
+    this.sunbeams.length = 0;
     this.driftingItems.length = 0;
     this.risingMotes.length = 0;
 

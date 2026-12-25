@@ -377,7 +377,7 @@ export const ALL_COSMETICS: readonly CosmeticItem[] = [
   ...TOPPER_COSMETICS,
 ];
 
-export type GraphicsQuality = 'high' | 'low';
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
 
 export interface GameSettings {
   sfxEnabled: boolean;
@@ -504,7 +504,7 @@ export function loadInventory(): PlayerInventoryState {
     lastBonusDate: '',
     settings: {
       sfxEnabled: true,
-      graphicsQuality: 'high',
+      graphicsQuality: 'auto',
       steeringSensitivity: 1.0,
     },
   };
@@ -554,9 +554,12 @@ export function loadInventory(): PlayerInventoryState {
         sfxEnabled:
           typeof parsed.settings?.sfxEnabled === 'boolean' ? parsed.settings.sfxEnabled : true,
         graphicsQuality:
-          parsed.settings?.graphicsQuality === 'low' || parsed.settings?.graphicsQuality === 'high'
+          parsed.settings?.graphicsQuality === 'auto' ||
+          parsed.settings?.graphicsQuality === 'low' ||
+          parsed.settings?.graphicsQuality === 'medium' ||
+          parsed.settings?.graphicsQuality === 'high'
             ? parsed.settings.graphicsQuality
-            : 'high',
+            : 'auto',
         steeringSensitivity:
           typeof parsed.settings?.steeringSensitivity === 'number'
             ? Math.max(0.6, Math.min(1.6, parsed.settings.steeringSensitivity))

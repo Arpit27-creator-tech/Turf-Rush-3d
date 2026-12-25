@@ -19,6 +19,7 @@ import { getLevelConfig, type LevelConfig } from '../game/levelGenerator';
 import { hasSeenLoopGuide, markLoopGuideSeen } from '../game/onboarding';
 import { BiomeAtmosphereManager } from './biomeAtmosphere';
 import { buildCountryArenaMeshes } from './countryArenaBuilder';
+import { JuicyParticlePool } from './juicyParticles';
 import { LoopGhostGuide } from './loopGhostGuide';
 import {
   createCheckerTrailTexture,
@@ -26,6 +27,11 @@ import {
   createGoldGlowTrailTexture,
 } from './trailTextures';
 import { FREEZE_PULSE_RADIUS, type PowerUpType } from '../game/powerups';
+import {
+  isMobileDevice,
+  resolveEffectiveQuality,
+  type EffectiveQuality,
+} from '../utils/devicePerf';
 import {
   GRID_RES,
   MAX_FOLLOW_TROPHIES,
@@ -153,6 +159,9 @@ interface PlayerVisual {
   ribbonCoreGeo: THREE.BufferGeometry;
   ribbonCoreMat: THREE.MeshBasicMaterial;
   ribbonCorePos: Float32Array;
+  trenchMesh: THREE.Mesh;
+  trenchGeo: THREE.BufferGeometry;
+  trenchPos: Float32Array;
   voltGroup: THREE.Group;
   voltTail: THREE.Mesh;
   voltSilGroup: THREE.Group;
@@ -499,6 +508,38 @@ function createRibbonCoreFlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createDirtTrenchTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0.0, 'rgba(74, 50, 34, 0.0)');
+  grad.addColorStop(0.18, 'rgba(74, 50, 34, 0.85)');
+  grad.addColorStop(0.5, 'rgba(92, 64, 51, 0.95)');
+  grad.addColorStop(0.82, 'rgba(74, 50, 34, 0.85)');
+  grad.addColorStop(1.0, 'rgba(74, 50, 34, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  // Subtle earthy soil grain
+  for (let i = 0; i < 85; i++) {
+    const gx = (i * 19) % 64;
+    const gy = 14 + ((i * 29) % 36);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(46, 30, 20, 0.38)' : 'rgba(120, 86, 66, 0.25)';
+    ctx.fillRect(gx, gy, 3, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createCyberDepthTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -660,6 +701,8 @@ export class PaperRenderer {
   private readonly cyberPylonGlowMat: THREE.MeshBasicMaterial;
   private readonly cyberDepthMat: THREE.MeshBasicMaterial;
   private readonly dropMat: THREE.MeshBasicMaterial;
+  private readonly beachMat: THREE.MeshStandardMaterial;
+  private readonly foamMat: THREE.MeshBasicMaterial;
   private readonly floorMat: THREE.MeshStandardMaterial;
   private readonly rimMat: THREE.MeshLambertMaterial;
   private readonly borderMat: THREE.MeshBasicMaterial;
@@ -689,8 +732,10 @@ export class PaperRenderer {
   private readonly trailCheckerTex: THREE.CanvasTexture;
   private readonly trailFrostTex: THREE.CanvasTexture;
   private readonly trailGoldTex: THREE.CanvasTexture;
+  private readonly dirtTrenchTex: THREE.CanvasTexture;
   private readonly territoryGroup = new THREE.Group();
   private readonly loopGhostGuide = new LoopGhostGuide();
+  private readonly juicyParticles = new JuicyParticlePool();
   private lastGhostSessionId = -1;
   private trailDangerActive = false;
   private dangerChevronCb: ((state: DangerChevronState | null) => void) | null = null;
@@ -800,7 +845,8 @@ export class PaperRenderer {
   private readonly disposableMaterials: THREE.Material[] = [];
   private readonly disposableTextures: THREE.Texture[] = [];
 
-  private quality: GraphicsQuality = 'high';
+  private qualitySetting: GraphicsQuality = 'auto';
+  private quality: EffectiveQuality = resolveEffectiveQuality('auto');
   private popupCounter = 1;
   private elapsed = 0;
   private disposed = false;
@@ -826,13 +872,21 @@ export class PaperRenderer {
     this.camera.position.copy(this.camOffset);
     this.camera.lookAt(0, 0, 0);
 
+    const mobile = isMobileDevice();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !mobile,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    this.renderer.shadowMap.enabled = true;
+    const initialDpr =
+      this.quality === 'low'
+        ? 1.0
+        : this.quality === 'medium'
+          ? Math.min(window.devicePixelRatio, 1.15)
+          : Math.min(window.devicePixelRatio, 1.5);
+    this.renderer.setPixelRatio(initialDpr);
+    const initialShadows = this.quality === 'high';
+    this.renderer.shadowMap.enabled = initialShadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -848,7 +902,7 @@ export class PaperRenderer {
 
     this.dirLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
     this.dirLight.position.set(30, 50, 15);
-    this.dirLight.castShadow = true;
+    this.dirLight.castShadow = initialShadows;
     this.dirLight.shadow.mapSize.set(1024, 1024);
     const d = 35;
     this.dirLight.shadow.camera.left = -d;
@@ -891,6 +945,17 @@ export class PaperRenderer {
       opacity: 0.42,
       depthWrite: false,
     });
+    this.beachMat = new THREE.MeshStandardMaterial({
+      color: 0xe6cfa3,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    this.foamMat = new THREE.MeshBasicMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
 
     const cyberDepthTex = createCyberDepthTexture();
     this.cyberDepthMat = new THREE.MeshBasicMaterial({
@@ -928,6 +993,8 @@ export class PaperRenderer {
       this.borderGlowMat,
       this.borderLineMat,
       this.dropMat,
+      this.beachMat,
+      this.foamMat,
       this.cyberDepthMat,
       this.cyberTrimMat,
       this.cyberLowerMat,
@@ -987,13 +1054,15 @@ export class PaperRenderer {
     this.trailCheckerTex = createCheckerTrailTexture();
     this.trailFrostTex = createFrostTrailTexture();
     this.trailGoldTex = createGoldGlowTrailTexture();
+    this.dirtTrenchTex = createDirtTrenchTexture();
     this.disposableTextures.push(
       this.trailGradientTex,
       this.trailCoreTex,
       this.trailDesertTex,
       this.trailCheckerTex,
       this.trailFrostTex,
-      this.trailGoldTex
+      this.trailGoldTex,
+      this.dirtTrenchTex
     );
 
     // Multi-slice extruded 3D territory slab (shadow base + 5 vertical skirt slices + top cap at y = 0.20)
@@ -1006,12 +1075,17 @@ export class PaperRenderer {
     this.territoryGroup.add(this.territoryShadowMesh);
 
     const skirtHeights = [0.035, 0.076, 0.117, 0.158, 0.199];
-    for (const sy of skirtHeights) {
+    for (let sIdx = 0; sIdx < skirtHeights.length; sIdx++) {
+      const sy = skirtHeights[sIdx];
       const skirtMesh = new THREE.Mesh(initialTerritoryGeo, this.territorySkirtMat);
       skirtMesh.position.y = sy;
       skirtMesh.castShadow = false;
       skirtMesh.receiveShadow = false;
       skirtMesh.renderOrder = 1;
+      skirtMesh.visible =
+        this.quality === 'high' ||
+        (this.quality === 'medium' && sIdx % 2 === 0) ||
+        (this.quality === 'low' && sIdx === 2);
       this.territoryGroup.add(skirtMesh);
       this.territorySkirtMeshes.push(skirtMesh);
     }
@@ -1024,6 +1098,8 @@ export class PaperRenderer {
     this.territoryGroup.add(this.territoryMesh);
     this.scene.add(this.territoryGroup);
     this.scene.add(this.loopGhostGuide.group);
+    this.juicyParticles.setQuality(this.quality);
+    this.scene.add(this.juicyParticles.group);
 
     // Shared Character Meshes, Face, Contact Shadow & Toppers
     this.cubeGeo = new RoundedBoxGeometry(2.1, 2.1, 2.1, 6, 0.36);
@@ -1450,6 +1526,8 @@ export class PaperRenderer {
       borderGlowMat: this.borderGlowMat,
       borderLineMat: this.borderLineMat,
       dropMat: this.dropMat,
+      beachMat: this.beachMat,
+      foamMat: this.foamMat,
       cyberTrimMat: this.cyberTrimMat,
       cyberLowerMat: this.cyberLowerMat,
       pylonBaseMat: this.pylonBaseMat,
@@ -1615,9 +1693,10 @@ export class PaperRenderer {
       this.snowMat.color.setHex(0x22d3ee);
       this.snowMat.opacity = 0.62;
     } else {
-      this.floorMat.bumpMap = tex;
-      this.floorMat.bumpScale = 0.32;
-      this.floorMat.roughnessMap = tex;
+      const useDetailMaps = this.quality === 'high';
+      this.floorMat.bumpMap = useDetailMaps ? tex : null;
+      this.floorMat.bumpScale = useDetailMaps ? 0.32 : 0;
+      this.floorMat.roughnessMap = useDetailMaps ? tex : null;
       this.floorMat.roughness = 0.94;
       this.floorMat.metalness = 0.02;
 
@@ -1646,21 +1725,40 @@ export class PaperRenderer {
     this.clearShockwaves();
   }
 
-  setQuality(quality: GraphicsQuality): void {
+  private getTargetPixelRatio(): number {
+    if (this.quality === 'low') return 1.0;
+    if (this.quality === 'medium') return Math.min(window.devicePixelRatio, 1.15);
+    return Math.min(window.devicePixelRatio, 1.5);
+  }
+
+  setQuality(qualitySetting: GraphicsQuality): void {
     if (this.disposed) return;
-    this.quality = quality;
-    this.renderer.setPixelRatio(
-      quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1
-    );
-    const enableShadows = quality === 'high' && !this.dynamicShadowsDisabled;
+    const prevQuality = this.quality;
+    this.qualitySetting = qualitySetting;
+    this.quality = resolveEffectiveQuality(qualitySetting);
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
+    const enableShadows = this.quality === 'high' && !this.dynamicShadowsDisabled;
     this.renderer.shadowMap.enabled = enableShadows;
     this.dirLight.castShadow = enableShadows;
     this.snowMesh.visible =
       (this.activeBiomeId === 'ice' ||
         this.activeBiomeId === 'desert' ||
         this.activeBiomeId === 'cyber') &&
-      quality === 'high';
-    this.biomeAtmosphere.setQuality(quality);
+      this.quality === 'high';
+    for (let sIdx = 0; sIdx < this.territorySkirtMeshes.length; sIdx++) {
+      this.territorySkirtMeshes[sIdx].visible =
+        this.quality === 'high' ||
+        (this.quality === 'medium' && sIdx % 2 === 0) ||
+        (this.quality === 'low' && sIdx === 2);
+    }
+    this.juicyParticles.setQuality(this.quality);
+    if (prevQuality !== this.quality && this.lastAppliedLevelNumber > 0) {
+      const lvl = getLevelConfig(this.lastAppliedLevelNumber);
+      this.biomeAtmosphere.rebuild(this.activeBiomeId, lvl.arenaPolygon, this.quality);
+      this.applyLevelTheme(lvl);
+    } else {
+      this.biomeAtmosphere.setQuality(this.quality);
+    }
   }
 
   setDangerChevronCallback(cb: ((state: DangerChevronState | null) => void) | null): void {
@@ -1673,9 +1771,8 @@ export class PaperRenderer {
     const h = this.container.clientHeight || window.innerHeight;
     this.isPortraitAspect = w < h;
     this.isCompactMobile = w < 768 || h < 520;
-    this.renderer.setPixelRatio(
-      this.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1
-    );
+    this.quality = resolveEffectiveQuality(this.qualitySetting);
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.camera.fov = this.isPortraitAspect ? 52 : this.isCompactMobile ? 49 : 44;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1992,6 +2089,9 @@ export class PaperRenderer {
     this.trailCheckerTex.offset.x = (this.trailCheckerTex.offset.x - dt * 1.45) % 1;
     this.trailFrostTex.offset.x = (this.trailFrostTex.offset.x - dt * 1.2) % 1;
     this.trailGoldTex.offset.x = (this.trailGoldTex.offset.x - dt * 1.35) % 1;
+    if (this.activeBiomeId === 'grass') {
+      this.foamMat.opacity = 0.46 + 0.2 * Math.sin(this.elapsed * 2.2);
+    }
     if (this.activeBiomeId === 'cyber') {
       const cyberWave = Math.sin(this.elapsed * 2.4);
       this.borderGlowMat.opacity = 0.56 + 0.16 * cyberWave;
@@ -2155,7 +2255,16 @@ export class PaperRenderer {
     this.syncMiniFollowers(engine, dt);
     this.syncPowerUps(engine);
     this.updateShockwaves(dt);
+    if (this.activeBiomeId === 'grass' && this.quality === 'high' && Math.random() < dt * 8) {
+      const verts = engine.currentLevel.arenaPolygon.vertices;
+      if (verts.length > 0) {
+        const v = verts[Math.floor(Math.random() * verts.length)];
+        this.juicyParticles.spawnBorderGlint(v.x * 1.03, -1.92, v.z * 1.03);
+      }
+    }
+
     this.updateParticles(dt);
+    this.juicyParticles.update(dt);
     this.updateBreathParticles(dt);
     this.updateCamera(engine, dt);
     this.updateSnow(dt);
@@ -2250,6 +2359,7 @@ export class PaperRenderer {
         this.scene.add(vis.group);
         this.scene.add(vis.ribbonMesh);
         this.scene.add(vis.ribbonCoreMesh);
+        this.scene.add(vis.trenchMesh);
         this.scene.add(vis.tailStreakMesh);
         this.scene.add(vis.tailStreakCoreMesh);
       }
@@ -2461,10 +2571,6 @@ export class PaperRenderer {
         vis.speedAura.rotation.z += p.dashTimer > 0 ? 0.28 : 0.16;
       } else {
         vis.speedAura.visible = false;
-      }
-
-      if (!p.isBot && p.trailPoints.length > 1 && this.quality === 'high' && Math.random() < dt * 11) {
-        this.spawnBurst(vis.visualX, 0.45, vis.visualZ, '#fde047', 1, 3.2, true);
       }
 
       if (p.magnetTimer > 0) {
@@ -2824,6 +2930,29 @@ export class PaperRenderer {
         vis.tailStreakCount = 0;
       }
 
+      if (!p.isBot && this.quality !== 'low') {
+        const backX = -Math.cos(vis.visualAngle);
+        const backZ = -Math.sin(vis.visualAngle);
+        if (p.trailPoints.length > 1) {
+          if (this.quality === 'high' || Math.random() < dt * 15) {
+            this.juicyParticles.spawnTrailEmbers(
+              vx,
+              0.28,
+              vz,
+              backX,
+              backZ,
+              this.quality === 'high' ? 2 : 1
+            );
+          }
+          if (this.quality === 'high' && Math.random() < dt * 14) {
+            this.juicyParticles.spawnBorderGlint(vx, 0.14, vz);
+          }
+        }
+        if (!onTerritory && this.quality === 'high' && Math.random() < dt * 16) {
+          this.juicyParticles.spawnMoveDust(vx, 0.02, vz, backX, backZ);
+        }
+      }
+
       const isDashingNow = p.dashTimer > 0;
       if (isDashingNow && !vis.wasDashing) {
         vis.tailStreakCount = 0;
@@ -2834,6 +2963,15 @@ export class PaperRenderer {
         vis.tailStreakCoreGeo.setDrawRange(0, 0);
         if (p.trailPoints.length === 0) {
           this.hardResetTrail(vis);
+        }
+        if (!p.isBot) {
+          this.juicyParticles.triggerDashBurst(
+            vx,
+            onTerritory ? 0.24 : 0.02,
+            vz,
+            -Math.cos(vis.visualAngle),
+            -Math.sin(vis.visualAngle)
+          );
         }
       }
       vis.wasDashing = isDashingNow;
@@ -3288,6 +3426,33 @@ export class PaperRenderer {
     ribbonCoreMesh.frustumCulled = false;
     ribbonCoreMesh.renderOrder = 4;
 
+    // Carved earthy dirt trench directly beneath the active player trail
+    const trenchPos = new Float32Array(maxVerts * 3);
+    const trenchGeo = new THREE.BufferGeometry();
+    const trenchPosAttr = new THREE.BufferAttribute(trenchPos, 3);
+    trenchPosAttr.setUsage(THREE.DynamicDrawUsage);
+    trenchGeo.setAttribute('position', trenchPosAttr);
+    trenchGeo.setAttribute('uv', ribbonUvAttr);
+    trenchGeo.setIndex(new THREE.BufferAttribute(ribbonIndices, 1));
+    trenchGeo.setDrawRange(0, 0);
+
+    const trenchMat = new THREE.MeshBasicMaterial({
+      map: this.dirtTrenchTex,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const trenchMesh = new THREE.Mesh(trenchGeo, trenchMat);
+    trenchMesh.name = 'carvedDirtTrenchMesh';
+    trenchMesh.position.y = 0.025;
+    trenchMesh.frustumCulled = false;
+    trenchMesh.renderOrder = 1;
+    trenchMesh.visible = false;
+
     // Luminous golden-white energy wake/streak trailing from Volt Spark's lightning tail
     const streakIndices = new Uint16Array((TAIL_STREAK_PTS - 1) * 6);
     for (let s = 0; s < TAIL_STREAK_PTS - 1; s++) {
@@ -3340,6 +3505,7 @@ export class PaperRenderer {
     this.disposableGeometries.push(
       ribbonGeo,
       ribbonCoreGeo,
+      trenchGeo,
       cheekArcOuterGeo,
       cheekArcCoreGeo,
       tailStreakGeo,
@@ -3353,7 +3519,8 @@ export class PaperRenderer {
       voltCheekMat,
       labelMat,
       ribbonMat,
-      ribbonCoreMat
+      ribbonCoreMat,
+      trenchMat
     );
 
     return {
@@ -3377,6 +3544,9 @@ export class PaperRenderer {
       ribbonCoreGeo,
       ribbonCoreMat,
       ribbonCorePos,
+      trenchMesh,
+      trenchGeo,
+      trenchPos,
       voltGroup,
       voltTail,
       voltSilGroup,
@@ -3545,6 +3715,7 @@ export class PaperRenderer {
   private hardResetTrail(vis: PlayerVisual): void {
     vis.ribbonPos.fill(0);
     vis.ribbonCorePos.fill(0);
+    vis.trenchPos.fill(0);
     vis.tailStreakPos.fill(0);
     vis.tailStreakCorePos.fill(0);
     vis.tailStreakCoords.fill(0);
@@ -3555,16 +3726,19 @@ export class PaperRenderer {
 
     (vis.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (vis.ribbonCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (vis.trenchGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (vis.tailStreakGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (vis.tailStreakCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
 
     vis.ribbonGeo.setDrawRange(0, 0);
     vis.ribbonCoreGeo.setDrawRange(0, 0);
+    vis.trenchGeo.setDrawRange(0, 0);
     vis.tailStreakGeo.setDrawRange(0, 0);
     vis.tailStreakCoreGeo.setDrawRange(0, 0);
 
     vis.ribbonMesh.visible = false;
     vis.ribbonCoreMesh.visible = false;
+    vis.trenchMesh.visible = false;
     vis.tailStreakMesh.visible = false;
     vis.tailStreakCoreMesh.visible = false;
   }
@@ -3671,9 +3845,11 @@ export class PaperRenderer {
     vis.lastRecordedZ = lastPt.z;
     vis.ribbonMesh.visible = true;
     vis.ribbonCoreMesh.visible = true;
+    vis.trenchMesh.visible = !p.isBot && this.activeBiomeId === 'grass';
 
     const pos = vis.ribbonPos;
     const corePos = vis.ribbonCorePos;
+    const trenchPos = vis.trenchPos;
     const boosted = p.speedTimer > 0 || p.dashTimer > 0;
     const halfWidth = boosted ? 1.05 : 0.82;
     const coreHalf = halfWidth * 0.38;
@@ -3799,6 +3975,25 @@ export class PaperRenderer {
       corePos[base + 9] = bx + c2x;
       corePos[base + 10] = innerY;
       corePos[base + 11] = bz + c2z;
+
+      if (!p.isBot) {
+        const tn1x = n1x * 1.18;
+        const tn1z = n1z * 1.18;
+        const tn2x = n2x * 1.18;
+        const tn2z = n2z * 1.18;
+        trenchPos[base] = ax - tn1x;
+        trenchPos[base + 1] = 0;
+        trenchPos[base + 2] = az - tn1z;
+        trenchPos[base + 3] = ax + tn1x;
+        trenchPos[base + 4] = 0;
+        trenchPos[base + 5] = az + tn1z;
+        trenchPos[base + 6] = bx - tn2x;
+        trenchPos[base + 7] = 0;
+        trenchPos[base + 8] = bz - tn2z;
+        trenchPos[base + 9] = bx + tn2x;
+        trenchPos[base + 10] = 0;
+        trenchPos[base + 11] = bz + tn2z;
+      }
       segIdx++;
     }
 
@@ -3815,6 +4010,10 @@ export class PaperRenderer {
     vis.ribbonGeo.setDrawRange(0, segIdx * 6);
     (vis.ribbonCoreGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     vis.ribbonCoreGeo.setDrawRange(0, segIdx * 6);
+    if (!p.isBot) {
+      (vis.trenchGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      vis.trenchGeo.setDrawRange(0, segIdx * 6);
+    }
   }
 
   private updateCheekLightningArcs(
@@ -4472,6 +4671,7 @@ export class PaperRenderer {
     for (const g of this.arenaDynamicGeometries) g.dispose();
     this.biomeAtmosphere.dispose();
     this.loopGhostGuide.dispose();
+    this.juicyParticles.dispose();
     for (const g of this.disposableGeometries) g.dispose();
     for (const m of this.disposableMaterials) m.dispose();
     for (const t of this.disposableTextures) t.dispose();

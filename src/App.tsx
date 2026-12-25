@@ -15,7 +15,7 @@ import { GameHud, type KillBannerItem } from './components/GameHud';
 import { GuideModal } from './components/GuideModal';
 import { MainMenuOverlay, type MenuModalType } from './components/MainMenuOverlay';
 import { MatchSummaryOverlay, type MatchSummaryData } from './components/MatchSummaryOverlay';
-import { PaperCanvas } from './components/PaperCanvas';
+import { PaperCanvas, type FpsStats } from './components/PaperCanvas';
 import { SettingsModal } from './components/SettingsModal';
 import {
   UnlockCelebration,
@@ -188,6 +188,7 @@ export function App() {
       : inventory.highestUnlockedLevel
   );
   const [nickname, setNickname] = useState<string>('Player');
+  const [fpsStats, setFpsStats] = useState<FpsStats>({ fps: 60, frameMs: 16.7 });
   const [challengesState, setChallengesState] = useState<MatchChallengesState>(() =>
     loadMatchChallengesState()
   );
@@ -1200,6 +1201,7 @@ export function App() {
         onHudUpdate={handleHudUpdate}
         onEvents={handleEvents}
         onCapturePopup={handleCapturePopup}
+        onFpsUpdate={setFpsStats}
       />
 
       {transitionLevel && <CountryTransitionCard level={transitionLevel} />}
@@ -1219,6 +1221,7 @@ export function App() {
           onTriggerAbility={handleTriggerAbility}
           killBanners={killBanners}
           capturePopups={capturePopups}
+          fpsStats={fpsStats}
         />
       )}
 

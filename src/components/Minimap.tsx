@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { paintMinimapBaseCanvas, type BiomeId } from '../game/biomes';
 import { GRID_RES, type PaperEngine } from '../game/PaperEngine';
+import { isMobileDevice } from '../utils/devicePerf';
 
 interface MinimapProps {
   engineRef: React.MutableRefObject<PaperEngine>;
@@ -113,10 +114,11 @@ export const Minimap: React.FC<MinimapProps> = ({ engineRef }) => {
     let lastTerritoryVersion = -1;
     let rafId = 0;
     let lastDraw = 0;
+    const minDrawInterval = isMobileDevice() ? 165 : 33;
 
     const draw = (now: number) => {
       rafId = requestAnimationFrame(draw);
-      if (now - lastDraw < 33) return; // Smooth ~30 Hz real-time trail updates with negligible overhead
+      if (now - lastDraw < minDrawInterval) return;
       lastDraw = now;
 
       const engine = engineRef.current;

@@ -3,6 +3,12 @@ import { soundEngine } from '../audio/soundEngine';
 import { soundFx } from '../audio/soundFx';
 import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
 import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
+import { isMobileDevice } from '../utils/devicePerf';
+
+export interface FpsStats {
+  fps: number;
+  frameMs: number;
+}
 
 interface PaperCanvasProps {
   engineRef: React.MutableRefObject<PaperEngine>;
@@ -11,6 +17,7 @@ interface PaperCanvasProps {
   onHudUpdate: (snapshot: PaperHudSnapshot) => void;
   onEvents: (events: PaperEvent[], playerId: number | null) => void;
   onCapturePopup: (popup: CapturePopupSpawn) => void;
+  onFpsUpdate?: (stats: FpsStats) => void;
 }
 
 interface DragJoystick {
@@ -31,18 +38,21 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
   onHudUpdate,
   onEvents,
   onCapturePopup,
+  onFpsUpdate,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onHudUpdateRef = useRef(onHudUpdate);
   const onEventsRef = useRef(onEvents);
   const onCapturePopupRef = useRef(onCapturePopup);
+  const onFpsUpdateRef = useRef(onFpsUpdate);
   const pausedRef = useRef(paused);
 
   useEffect(() => {
     onHudUpdateRef.current = onHudUpdate;
     onEventsRef.current = onEvents;
     onCapturePopupRef.current = onCapturePopup;
-  }, [onHudUpdate, onEvents, onCapturePopup]);
+    onFpsUpdateRef.current = onFpsUpdate;
+  }, [onHudUpdate, onEvents, onCapturePopup, onFpsUpdate]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -192,13 +202,30 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     let lastTime = performance.now();
     let accumulator = 0;
     let hudTimer = 0;
+    let fpsFrames = 0;
+    let fpsAccum = 0;
     let lastPhase = engine.phase;
+    const hudInterval = isMobileDevice() ? 0.18 : 0.11;
 
     const loop = (now: number) => {
       rafId = requestAnimationFrame(loop);
 
-      const frameDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      const rawDtMs = Math.max(0, now - lastTime);
+      const frameDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
+
+      fpsFrames++;
+      fpsAccum += rawDtMs;
+      if (fpsAccum >= 500) {
+        const avgMs = fpsAccum / fpsFrames;
+        const fps = Math.round(1000 / Math.max(1, avgMs));
+        onFpsUpdateRef.current?.({
+          fps,
+          frameMs: Number(avgMs.toFixed(1)),
+        });
+        fpsFrames = 0;
+        fpsAccum = 0;
+      }
 
       if (!pausedRef.current) {
         accumulator += frameDt;
@@ -226,7 +253,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       hudTimer += pausedRef.current ? 0 : frameDt;
       const phaseChanged = engine.phase !== lastPhase;
       let snap: PaperHudSnapshot | null = null;
-      if (phaseChanged || (engine.phase === 'playing' && hudTimer >= 0.11)) {
+      if (phaseChanged || (engine.phase === 'playing' && hudTimer >= hudInterval)) {
         hudTimer = 0;
         lastPhase = engine.phase;
         snap = engine.getHudSnapshot();

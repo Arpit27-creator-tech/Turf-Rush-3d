@@ -120,7 +120,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
             <div className="flex gap-1 bg-white p-1 rounded-xl border border-slate-200">
-              {(['high', 'low'] as GraphicsQuality[]).map((q) => (
+              {(['auto', 'low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -128,7 +128,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     soundEngine.playUiClick();
                     onUpdateSettings({ graphicsQuality: q });
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase transition cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold uppercase transition cursor-pointer ${
                     settings.graphicsQuality === q
                       ? 'clay-btn-sky'
                       : 'text-slate-500 hover:text-slate-800'
