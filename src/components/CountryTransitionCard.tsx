@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import type { LevelConfig } from '../game/levelGenerator';
+import { LoadingTips } from './LoadingTips';
 
 interface CountryTransitionCardProps {
   level: LevelConfig;
@@ -23,7 +24,7 @@ export const CountryTransitionCard: React.FC<CountryTransitionCardProps> = ({ le
   }, [level.arenaPolygon]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-xs pointer-events-none">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-slate-900/35 backdrop-blur-xs pointer-events-none">
       <div className="arcade-card rounded-3xl px-6 py-5 flex items-center gap-4 shadow-2xl max-w-sm w-full animate-kill-pop">
         {svgData && (
           <div className="w-20 h-16 rounded-2xl clay-surface flex items-center justify-center p-2 shrink-0">
@@ -60,6 +61,10 @@ export const CountryTransitionCard: React.FC<CountryTransitionCardProps> = ({ le
             Target: {level.targetCapturePercent}%
           </div>
         </div>
+      </div>
+
+      <div className="fixed bottom-6 inset-x-4 flex justify-center pointer-events-none pb-[env(safe-area-inset-bottom)]">
+        <LoadingTips />
       </div>
     </div>
   );
