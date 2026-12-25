@@ -758,6 +758,8 @@ export class PaperRenderer {
 
   // Player visuals + shared character mesh & topper geometries/materials
   private readonly playerVisuals = new Map<number, PlayerVisual>();
+  private readonly activePlayerIds = new Set<number>();
+  private readonly activePowerUpIds = new Set<number>();
   private readonly faceTextures = new Map<string, THREE.CanvasTexture>();
   private readonly cubeGeo: THREE.BufferGeometry;
   private readonly puckGeo: THREE.BufferGeometry;
@@ -2341,7 +2343,8 @@ export class PaperRenderer {
     dt: number,
     leaderId: number
   ): void {
-    const activeIds = new Set<number>();
+    const activeIds = this.activePlayerIds;
+    activeIds.clear();
     let crownPlaced = false;
     const posAlpha = 1 - Math.exp(-34 * dt);
     const rotAlpha = 1 - Math.exp(-26 * dt);
@@ -3667,7 +3670,8 @@ export class PaperRenderer {
   }
 
   private syncPowerUps(engine: PaperEngine): void {
-    const activeIds = new Set<number>();
+    const activeIds = this.activePowerUpIds;
+    activeIds.clear();
 
     for (const pu of engine.powerUps) {
       activeIds.add(pu.id);
@@ -4654,6 +4658,13 @@ export class PaperRenderer {
       this.snowMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.snowMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  getRenderInfo(): { calls: number; triangles: number } {
+    return {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+    };
   }
 
   dispose(): void {

@@ -249,33 +249,8 @@ export function createTerritorySkirtMaterial(
         /* glsl */ `
         #include <color_fragment>
         vec2 gridUv = vec2(vTerrUv.x, 1.0 - vTerrUv.y);
-        float invRes = 1.0 / uGridRes;
-        vec2 txCoord = gridUv * uGridRes - 0.5;
-        vec2 center = floor(txCoord + 0.5);
-
-        float totalWeight = 0.0;
-        float ownedWeight = 0.0;
-        int id1 = 0; float w1 = 0.0;
-
-        for (int oy = -1; oy <= 1; oy++) {
-          for (int ox = -1; ox <= 1; ox++) {
-            vec2 tapCell = center + vec2(float(ox), float(oy));
-            vec2 tapUv = (tapCell + 0.5) * invRes;
-            float w = smoothstep(1.75, 0.0, length(tapCell - txCoord));
-            totalWeight += w;
-            int oid = sampleOwner(tapUv);
-            if (oid > 0) {
-              ownedWeight += w;
-              if (id1 == 0 || oid == id1) {
-                id1 = oid;
-                w1 += w;
-              }
-            }
-          }
-        }
-
-        float coverage = ownedWeight / max(totalWeight, 0.0001);
-        if (coverage < 0.46 || id1 == 0) {
+        int id1 = sampleOwner(gridUv);
+        if (id1 == 0) {
           discard;
         }
 

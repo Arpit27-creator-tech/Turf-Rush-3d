@@ -188,7 +188,14 @@ export function App() {
       : inventory.highestUnlockedLevel
   );
   const [nickname, setNickname] = useState<string>('Player');
-  const [fpsStats, setFpsStats] = useState<FpsStats>({ fps: 60, frameMs: 16.7 });
+  const [fpsStats, setFpsStats] = useState<FpsStats>({
+    fps: 60,
+    frameMs: 16.7,
+    updateMs: 0,
+    renderMs: 0,
+    calls: 0,
+    triangles: 0,
+  });
   const [challengesState, setChallengesState] = useState<MatchChallengesState>(() =>
     loadMatchChallengesState()
   );

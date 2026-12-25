@@ -8,6 +8,10 @@ import { isMobileDevice } from '../utils/devicePerf';
 export interface FpsStats {
   fps: number;
   frameMs: number;
+  updateMs: number;
+  renderMs: number;
+  calls: number;
+  triangles: number;
 }
 
 interface PaperCanvasProps {
@@ -204,6 +208,8 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     let hudTimer = 0;
     let fpsFrames = 0;
     let fpsAccum = 0;
+    let updateMsAccum = 0;
+    let renderMsAccum = 0;
     let lastPhase = engine.phase;
     const hudInterval = isMobileDevice() ? 0.18 : 0.11;
 
@@ -214,19 +220,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const frameDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
 
-      fpsFrames++;
-      fpsAccum += rawDtMs;
-      if (fpsAccum >= 500) {
-        const avgMs = fpsAccum / fpsFrames;
-        const fps = Math.round(1000 / Math.max(1, avgMs));
-        onFpsUpdateRef.current?.({
-          fps,
-          frameMs: Number(avgMs.toFixed(1)),
-        });
-        fpsFrames = 0;
-        fpsAccum = 0;
-      }
-
+      const tUpdateStart = performance.now();
       if (!pausedRef.current) {
         accumulator += frameDt;
         let steps = 0;
@@ -249,6 +243,8 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
         renderer.handleEvents(events, playerId, onCapturePopupRef.current);
         onEventsRef.current(events, playerId);
       }
+      const tUpdateEnd = performance.now();
+      updateMsAccum += tUpdateEnd - tUpdateStart;
 
       hudTimer += pausedRef.current ? 0 : frameDt;
       const phaseChanged = engine.phase !== lastPhase;
@@ -261,7 +257,30 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       }
 
       const leaderId = snap ? snap.leaderId : engine.getLeaderId();
+      const tRenderStart = performance.now();
       renderer.render(engine, accumulator, frameDt, leaderId);
+      const tRenderEnd = performance.now();
+      renderMsAccum += tRenderEnd - tRenderStart;
+
+      fpsFrames++;
+      fpsAccum += rawDtMs;
+      if (fpsAccum >= 500) {
+        const avgMs = fpsAccum / fpsFrames;
+        const fps = Math.round(1000 / Math.max(1, avgMs));
+        const info = renderer.getRenderInfo();
+        onFpsUpdateRef.current?.({
+          fps,
+          frameMs: Number(avgMs.toFixed(1)),
+          updateMs: Number((updateMsAccum / fpsFrames).toFixed(1)),
+          renderMs: Number((renderMsAccum / fpsFrames).toFixed(1)),
+          calls: info.calls,
+          triangles: info.triangles,
+        });
+        fpsFrames = 0;
+        fpsAccum = 0;
+        updateMsAccum = 0;
+        renderMsAccum = 0;
+      }
     };
 
     onHudUpdateRef.current(engine.getHudSnapshot());
