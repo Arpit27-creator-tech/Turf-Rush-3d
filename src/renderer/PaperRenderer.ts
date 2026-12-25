@@ -1721,6 +1721,28 @@ export class PaperRenderer {
 
     this.territoryGroup.scale.set(1, 1, 1);
     this.clearShockwaves();
+    this.prewarmShaders();
+  }
+
+  private prewarmShaders(): void {
+    if (this.disposed) return;
+    const sw = this.shockwaves[0];
+    const prevSwVisible = sw ? sw.mesh.visible : false;
+    const prevSwOpacity = sw ? sw.mat.opacity : 0;
+    if (sw) {
+      sw.mesh.visible = true;
+      sw.mat.opacity = 0;
+    }
+    this.juicyParticles.setPrewarmState(true);
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } finally {
+      this.juicyParticles.setPrewarmState(false);
+      if (sw) {
+        sw.mesh.visible = prevSwVisible;
+        sw.mat.opacity = prevSwOpacity;
+      }
+    }
   }
 
   private getTargetPixelRatio(): number {

@@ -59,6 +59,20 @@ export class JuicyParticlePool {
     this.group.visible = this.glowLimit > 0 || this.dustLimit > 0;
   }
 
+  /**
+   * Temporarily unhides the dash ring at 0 opacity for upfront shader compilation.
+   */
+  setPrewarmState(active: boolean): void {
+    if (active) {
+      this.group.visible = true;
+      this.ringMesh.visible = true;
+      this.ringMat.opacity = 0;
+    } else if (this.ringTimer <= 0) {
+      this.ringMesh.visible = false;
+      this.group.visible = this.glowLimit > 0 || this.dustLimit > 0;
+    }
+  }
+
   setQuality(quality: EffectiveQuality): void {
     if (quality === 'low') {
       this.setBudget(15, 6);

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import type { GameSettings, GraphicsQuality } from '../game/cosmetics';
+import type { FpsLimit } from '../utils/fpsLimit';
 import type { Reward } from '../utils/redeemCodes';
 import { RedeemCodeBox } from './RedeemCodeBox';
 
@@ -19,6 +20,8 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   settings: GameSettings;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  fpsLimit: FpsLimit;
+  onChangeFpsLimit: (limit: FpsLimit) => void;
   onGrantReward: (reward: Reward) => void;
   onResetGame: () => void;
   onClose: () => void;
@@ -29,6 +32,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleMute,
   settings,
   onUpdateSettings,
+  fpsLimit,
+  onChangeFpsLimit,
   onGrantReward,
   onResetGame,
   onClose,
@@ -138,6 +143,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Frame Rate Limit (FPS Cap) */}
+          <div className="clay-surface rounded-2xl px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-extrabold text-slate-800">Frame Rate Limit</div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  Cap FPS or unlock max Hz
+                </div>
+              </div>
+              <div className="flex gap-1 bg-white p-1 rounded-xl border border-slate-200">
+                {(
+                  [
+                    [30, '30'],
+                    [60, '60'],
+                    [90, '90'],
+                    [0, 'Max'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      onChangeFpsLimit(value);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-extrabold uppercase transition cursor-pointer ${
+                      fpsLimit === value
+                        ? 'clay-btn-sky'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[10px] font-semibold text-slate-500 mt-1.5 leading-snug">
+              Use 30 FPS to save battery on mobile, or 60–90 FPS for smoother play.
+            </p>
           </div>
 
           {/* Steering Sensitivity Slider */}

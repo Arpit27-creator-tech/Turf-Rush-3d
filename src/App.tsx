@@ -61,6 +61,7 @@ import {
   type MatchChallengesState,
 } from './game/matchChallenges';
 import { audioManager } from './utils/audioManager';
+import { loadFpsLimit, saveFpsLimit, type FpsLimit } from './utils/fpsLimit';
 import type { CapturePopupSpawn, PaperRenderer } from './renderer/PaperRenderer';
 
 const DevToolsGate = DEV_TOOLS_ENABLED
@@ -198,6 +199,7 @@ export function App() {
     triangles: 0,
     tier: 'high',
   });
+  const [fpsLimit, setFpsLimit] = useState<FpsLimit>(() => loadFpsLimit());
   const [challengesState, setChallengesState] = useState<MatchChallengesState>(() =>
     loadMatchChallengesState()
   );
@@ -306,6 +308,11 @@ export function App() {
       };
     });
   }, [todayKey, updateInventory]);
+
+  const handleChangeFpsLimit = useCallback((limit: FpsLimit) => {
+    saveFpsLimit(limit);
+    setFpsLimit(limit);
+  }, []);
 
   const handleToggleMute = useCallback(() => {
     const nextMuted = soundEngine.toggleMute();
@@ -1279,6 +1286,8 @@ export function App() {
           onToggleMute={handleToggleMute}
           settings={inventory.settings}
           onUpdateSettings={handleUpdateSettings}
+          fpsLimit={fpsLimit}
+          onChangeFpsLimit={handleChangeFpsLimit}
           onGrantReward={handleGrantRedeemReward}
           onResetGame={handleResetGame}
           onClose={() => setActiveModal('none')}

@@ -4,6 +4,7 @@ import { soundFx } from '../audio/soundFx';
 import { FIXED_DT, type PaperEngine, type PaperEvent, type PaperHudSnapshot } from '../game/PaperEngine';
 import type { QualityTier } from '../engine/QualityManager';
 import { PaperRenderer, type CapturePopupSpawn } from '../renderer/PaperRenderer';
+import { getActiveFpsLimit } from '../utils/fpsLimit';
 
 export interface FpsStats {
   fps: number;
@@ -198,6 +199,7 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
 
     let rafId = 0;
     let lastTime = performance.now();
+    let lastRenderClock = lastTime;
     let accumulator = 0;
     let hudTimer = 0;
     let fpsFrames = 0;
@@ -213,9 +215,21 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
     const loop = (now: number) => {
       rafId = requestAnimationFrame(loop);
 
-      const rawDtMs = Math.max(0, now - lastTime);
+      const fpsLimit = getActiveFpsLimit();
+      if (fpsLimit > 0) {
+        const minInterval = 1000 / fpsLimit;
+        const elapsed = now - lastTime;
+        if (elapsed < minInterval - 1) {
+          return;
+        }
+        lastTime = now - (elapsed % minInterval);
+      } else {
+        lastTime = now;
+      }
+
+      const rawDtMs = Math.max(0, now - lastRenderClock);
+      lastRenderClock = now;
       const frameDt = Math.min(0.05, rawDtMs / 1000);
-      lastTime = now;
       if (rawDtMs > maxFrameMs) maxFrameMs = rawDtMs;
       smoothedRenderDt = smoothedRenderDt * 0.72 + frameDt * 0.28;
       renderer.recordFrameTime(rawDtMs);
@@ -245,17 +259,27 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
       const player = engine.getPlayer();
       const playerId = player ? player.id : null;
       const events = engine.drainEvents();
+      let hadCapture = false;
       if (events.length > 0) {
+        for (let i = 0; i < events.length; i++) {
+          if (events[i].type === 'capture') {
+            hadCapture = true;
+            break;
+          }
+        }
         renderer.handleEvents(events, playerId, onCapturePopupRef.current);
         onEventsRef.current(events, playerId);
       }
       const tUpdateEnd = performance.now();
-      updateMsAccum += tUpdateEnd - tUpdateStart;
+      const frameUpdateMs = tUpdateEnd - tUpdateStart;
+      updateMsAccum += frameUpdateMs;
 
       hudTimer += pausedRef.current ? 0 : frameDt;
       const phaseChanged = engine.phase !== lastPhase;
       let snap: PaperHudSnapshot | null = null;
+      let frameHudMs = 0;
       if (phaseChanged || (engine.phase === 'playing' && hudTimer >= hudInterval)) {
+        const tHudStart = performance.now();
         hudTimer = 0;
         lastPhase = engine.phase;
         snap = engine.getHudSnapshot();
@@ -264,13 +288,33 @@ export const PaperCanvas: React.FC<PaperCanvasProps> = ({
           lastHudSignature = sig;
           onHudUpdateRef.current(snap);
         }
+        frameHudMs = performance.now() - tHudStart;
       }
 
       const leaderId = snap ? snap.leaderId : engine.getLeaderId();
       const tRenderStart = performance.now();
       renderer.render(engine, accumulator, smoothedRenderDt, leaderId);
       const tRenderEnd = performance.now();
-      renderMsAccum += tRenderEnd - tRenderStart;
+      const frameRenderMs = tRenderEnd - tRenderStart;
+      renderMsAccum += frameRenderMs;
+
+      if (import.meta.env.DEV && rawDtMs > 24 && rawDtMs < 500) {
+        const spikeCause =
+          frameUpdateMs >= frameRenderMs && frameUpdateMs >= frameHudMs
+            ? hadCapture
+              ? 'capture'
+              : 'ai'
+            : frameHudMs >= frameRenderMs
+              ? 'hud'
+              : 'render';
+        console.warn('[perf-spike]', {
+          totalMs: Number(rawDtMs.toFixed(1)),
+          cause: spikeCause,
+          updateMs: Number(frameUpdateMs.toFixed(1)),
+          renderMs: Number(frameRenderMs.toFixed(1)),
+          hudMs: Number(frameHudMs.toFixed(1)),
+        });
+      }
 
       fpsFrames++;
       fpsAccum += rawDtMs;
