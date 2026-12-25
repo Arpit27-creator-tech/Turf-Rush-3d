@@ -6,6 +6,6 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   build: {
-    sourcemap: false,
+    sourcemap: true,
   },
 });

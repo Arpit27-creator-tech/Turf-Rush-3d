@@ -268,11 +268,36 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const pendingInventorySaveRef = useRef<number | null>(null);
+  const latestInventoryRef = useRef<PlayerInventoryState>(inventory);
+
+  useEffect(() => {
+    const flushPendingSave = () => {
+      if (pendingInventorySaveRef.current !== null) {
+        window.clearTimeout(pendingInventorySaveRef.current);
+        pendingInventorySaveRef.current = null;
+        saveInventory(latestInventoryRef.current);
+      }
+    };
+    window.addEventListener('pagehide', flushPendingSave);
+    return () => {
+      flushPendingSave();
+      window.removeEventListener('pagehide', flushPendingSave);
+    };
+  }, []);
+
   const updateInventory = useCallback(
     (updater: (prev: PlayerInventoryState) => PlayerInventoryState) => {
       setInventory((prev) => {
         const next = updater(prev);
-        saveInventory(next);
+        latestInventoryRef.current = next;
+        if (pendingInventorySaveRef.current !== null) {
+          window.clearTimeout(pendingInventorySaveRef.current);
+        }
+        pendingInventorySaveRef.current = window.setTimeout(() => {
+          pendingInventorySaveRef.current = null;
+          saveInventory(latestInventoryRef.current);
+        }, 250);
         return next;
       });
     },
@@ -463,16 +488,23 @@ export function App() {
       setCapturePopups([]);
       runBaselineBestRef.current = inventory.bestPercent;
       showCountryTransition(levelNumber);
-      engineRef.current.startPlayerGame(
-        nickname,
-        inventory.equippedSkinId,
-        inventory.equippedMeshId,
-        inventory.equippedTrailId,
-        inventory.equippedTopperId,
-        levelNumber,
-        equippedRevealPct
-      );
-      setHud(engineRef.current.getHudSnapshot());
+      const skinId = inventory.equippedSkinId;
+      const meshId = inventory.equippedMeshId;
+      const trailId = inventory.equippedTrailId;
+      const topperId = inventory.equippedTopperId;
+      const revealPct = equippedRevealPct;
+      requestAnimationFrame(() => {
+        engineRef.current.startPlayerGame(
+          nickname,
+          skinId,
+          meshId,
+          trailId,
+          topperId,
+          levelNumber,
+          revealPct
+        );
+        setHud(engineRef.current.getHudSnapshot());
+      });
     },
     [
       nickname,
@@ -517,16 +549,23 @@ export function App() {
     setCapturePopups([]);
     runBaselineBestRef.current = inventory.bestPercent;
     showCountryTransition(nextLevel);
-    engineRef.current.startPlayerGame(
-      nickname,
-      inventory.equippedSkinId,
-      inventory.equippedMeshId,
-      inventory.equippedTrailId,
-      inventory.equippedTopperId,
-      nextLevel,
-      equippedRevealPct
-    );
-    setHud(engineRef.current.getHudSnapshot());
+    const skinId = inventory.equippedSkinId;
+    const meshId = inventory.equippedMeshId;
+    const trailId = inventory.equippedTrailId;
+    const topperId = inventory.equippedTopperId;
+    const revealPct = equippedRevealPct;
+    requestAnimationFrame(() => {
+      engineRef.current.startPlayerGame(
+        nickname,
+        skinId,
+        meshId,
+        trailId,
+        topperId,
+        nextLevel,
+        revealPct
+      );
+      setHud(engineRef.current.getHudSnapshot());
+    });
   }, [
     selectedLevelNumber,
     nickname,
@@ -547,33 +586,30 @@ export function App() {
 
   const handleTriggerDash = useCallback(() => {
     if (engineRef.current.triggerPlayerDash()) {
-      soundEngine.unlock();
-      soundFx.unlock();
-      soundFx.playDashWhoosh();
-      setHud(engineRef.current.getHudSnapshot());
+      requestAnimationFrame(() => {
+        soundEngine.unlock();
+        soundFx.unlock();
+        soundFx.playDashWhoosh();
+      });
     }
   }, []);
 
   const handleTriggerAbility = useCallback(() => {
     const triggered = engineRef.current.triggerPlayerAbility();
-    if (triggered === 'thunder_shock') {
+    if (!triggered) return;
+    requestAnimationFrame(() => {
       soundEngine.unlock();
       soundFx.unlock();
-      soundEngine.playThunderShock();
-      soundFx.playShockZap();
-      setHud(engineRef.current.getHudSnapshot());
-    } else if (triggered === 'glacial_veil') {
-      soundEngine.unlock();
-      soundFx.unlock();
-      soundEngine.playGlacialVeil();
-      setHud(engineRef.current.getHudSnapshot());
-    } else if (triggered === 'sandstorm') {
-      soundEngine.unlock();
-      soundFx.unlock();
-      soundEngine.playSandstorm();
-      soundFx.playDashWhoosh(0.28);
-      setHud(engineRef.current.getHudSnapshot());
-    }
+      if (triggered === 'thunder_shock') {
+        soundEngine.playThunderShock();
+        soundFx.playShockZap();
+      } else if (triggered === 'glacial_veil') {
+        soundEngine.playGlacialVeil();
+      } else if (triggered === 'sandstorm') {
+        soundEngine.playSandstorm();
+        soundFx.playDashWhoosh(0.28);
+      }
+    });
   }, []);
 
   const handleConfirmUnlockModal = useCallback(() => {
